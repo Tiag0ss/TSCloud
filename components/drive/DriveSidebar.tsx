@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Star, Users, X } from "lucide-react";
+import { Plus, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FolderTree, type FolderTreeAction, type FolderTreeNode } from "@/components/FolderTree";
@@ -21,7 +21,7 @@ export function DriveSidebar({
   onToggle,
   onOpen,
   onAction,
-  onOpenHome,
+  onNewRootFolder,
   onOpenFavorites,
   onOpenShared,
   onOpenAdmin,
@@ -39,7 +39,7 @@ export function DriveSidebar({
   onToggle: (id: string) => void;
   onOpen: (node: FolderTreeNode) => void;
   onAction: (action: FolderTreeAction, node: FolderTreeNode) => void;
-  onOpenHome: () => void;
+  onNewRootFolder: () => void;
   onOpenFavorites: () => void;
   onOpenShared: () => void;
   onOpenAdmin?: () => void;
@@ -82,17 +82,12 @@ export function DriveSidebar({
             <Users className="size-4 shrink-0 text-primary" />
             <span>{t("sharedWithMe")}</span>
           </button>
-          <p className="mt-4 px-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("folders")}</p>
-          <button
-            type="button"
-            className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm ${
-              folderId === "home" ? "bg-accent font-medium" : "hover:bg-muted"
-            }`}
-            onClick={onOpenHome}
-          >
-            <Home className="size-4 shrink-0 text-primary" />
-            <span>{t("home")}</span>
-          </button>
+          <div className="mt-4 flex items-center justify-between px-3 pb-2">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("folders")}</p>
+            <Button size="icon-xs" variant="ghost" aria-label={t("newFolder")} onClick={onNewRootFolder}>
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
           <FolderTree
             tree={tree}
             currentId={folderId}

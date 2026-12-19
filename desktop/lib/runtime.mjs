@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startDriveServer } from "./drive.mjs";
+import { protectCache, startDriveServer } from "./drive.mjs";
 import { loadState, syncOnce } from "./sync.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,9 +67,10 @@ export function createRuntime(log = () => {}, onSync = () => {}) {
         accountName: account.name || account.username,
       });
     });
-    const child = spawn(helper, [String(server.port), server.token, account.folder], {
-      stdio: ["ignore", "pipe", "pipe"],
+    const child = spawn(helper, [String(server.port), account.folder], {
+      stdio: ["pipe", "pipe", "pipe"],
     });
+    child.stdin.end(`${server.token}\n`);
     let failed = "";
     child.stderr.on("data", (chunk) => {
       failed += chunk.toString("utf8");
@@ -98,6 +99,7 @@ export function createRuntime(log = () => {}, onSync = () => {}) {
     },
     async start(account) {
       if (running.has(account.id)) return;
+      await protectCache();
       if (account.mode === "folder") await startFolder(account);
       else await startDrive(account);
     },

@@ -21,7 +21,7 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
         <Button type="button" variant={permission === "read" ? "default" : "outline"} onClick={() => setPermission("read")}>{t("shareRead")}</Button>
         <Button type="button" variant={permission === "edit" ? "default" : "outline"} onClick={() => setPermission("edit")}>{t("shareEdit")}</Button>
       </div>
-      <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("sharePassword")} />
+      <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("sharePassword")} autoComplete="off" />
       <Button type="button" onClick={async () => {
         const res = await fetch("/api/shares", {
           method: "POST",
@@ -29,7 +29,10 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
           body: JSON.stringify({ nodeId: node.id, permission, password: password || undefined }),
         });
         const data = await res.json();
-        if (res.ok) setLink(`${window.location.origin}/s/${data.token}`);
+        if (res.ok) {
+          setPassword("");
+          setLink(`${window.location.origin}/s/${data.token}`);
+        }
       }}>{t("share")}</Button>
       {link ? (
         <Button type="button" variant="outline" onClick={async () => { await navigator.clipboard.writeText(link); }}>{t("copyLink")}</Button>

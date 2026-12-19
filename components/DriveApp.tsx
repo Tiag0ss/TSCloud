@@ -58,7 +58,10 @@ export function DriveApp({
         onToggle={drive.toggleFolder}
         onOpen={(node) => void drive.openTreeFolder(node)}
         onAction={drive.runTreeAction}
-        onOpenHome={() => void drive.openHome()}
+        onNewRootFolder={() => {
+          drive.setField("");
+          drive.setDialog({ kind: "folder", parentId: "home" });
+        }}
         onOpenFavorites={() => void drive.openFavorites()}
         onOpenShared={() => void drive.openShared()}
         onOpenAdmin={isAdmin ? () => void drive.openAdmin() : undefined}

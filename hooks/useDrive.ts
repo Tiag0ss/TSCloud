@@ -137,8 +137,6 @@ export function useDrive() {
     setExpanded((prev) => {
       const next = new Set(prev);
       for (const item of path) next.add(item.id);
-      if (nextTree) next.add(nextTree.id);
-      next.add(path[0].id);
       return next;
     });
   }, []);
@@ -318,11 +316,12 @@ export function useDrive() {
   }, [query]);
 
   async function createFolder() {
-    if (!field.trim() || !folderId || isVirtualFolder(folderId)) return;
+    const parentId = dialog?.parentId || folderId;
+    if (!field.trim() || !parentId || isVirtualFolder(parentId)) return;
     const res = await fetch("/api/nodes", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ parentId: folderId, name: field.trim() }),
+      body: JSON.stringify({ parentId, name: field.trim() }),
     });
     if (!res.ok) {
       setStatus(t("error"));
@@ -330,7 +329,7 @@ export function useDrive() {
     }
     setDialog(null);
     setField("");
-    await load(folderId);
+    await load(folderId ?? parentId);
   }
 
   async function createFile() {

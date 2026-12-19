@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("tscloud", {
   list: () => ipcRenderer.invoke("accounts:list"),
   add: (payload) => ipcRenderer.invoke("accounts:add", payload),
+  update: (payload) => ipcRenderer.invoke("accounts:update", payload),
   remove: (id) => ipcRenderer.invoke("accounts:remove", id),
   start: (id) => ipcRenderer.invoke("accounts:start", id),
   stop: (id) => ipcRenderer.invoke("accounts:stop", id),
@@ -32,5 +33,11 @@ contextBridge.exposeInMainWorld("tscloud", {
   },
   onAccountsChanged: (callback) => {
     ipcRenderer.on("accounts:changed", () => callback());
+  },
+  onLocale: (callback) => {
+    ipcRenderer.on("locale:changed", () => callback());
+  },
+  onNotifications: (callback) => {
+    ipcRenderer.on("notifications:changed", (_event, enabled) => callback(Boolean(enabled)));
   },
 });

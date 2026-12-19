@@ -134,7 +134,11 @@ async function render() {
     historyButton.type = "button";
     historyButton.textContent = t("menuHistory");
     historyButton.onclick = () => openHistory(account.id);
-    actions.append(toggle, open, historyButton, remove);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.textContent = t("edit");
+    edit.onclick = () => openAccountDialog(account);
+    actions.append(toggle, open, historyButton, edit, remove);
     item.append(title, meta, state, actions);
     list.append(item);
   }
@@ -213,6 +217,9 @@ window.tscloud.onOptionsOpen(() => {
 window.tscloud.onAccountsChanged(() => {
   void render();
 });
+window.tscloud.onNotifications((enabled) => {
+  notifications.checked = enabled;
+});
 document.getElementById("win-min").onclick = () => window.tscloud.minimize();
 document.getElementById("win-max").onclick = async () => {
   await syncMaximizeButton(await window.tscloud.toggleMaximize());
@@ -226,9 +233,34 @@ window.tscloud.onMaximized((value) => {
   void syncMaximizeButton(value);
 });
 
-async function openAccountDialog() {
-  form.folder.dataset.custom = "";
-  await fillDefaultFolder();
+async function openAccountDialog(account) {
+  const title = document.getElementById("account-form-title");
+  const keep = document.getElementById("password-keep");
+  form.reset();
+  form.password.value = "";
+  show("");
+  if (account) {
+    form.dataset.editId = account.id;
+    title.dataset.i18n = "editAccount";
+    title.textContent = t("editAccount");
+    form.label.value = account.name || "";
+    form.server.value = account.server || "";
+    form.username.value = account.username || "";
+    form.folder.value = account.folder || "";
+    form.folder.dataset.custom = "1";
+    form.mode.value = account.mode === "folder" ? "folder" : "drive";
+    form.password.required = false;
+    keep.hidden = false;
+  } else {
+    delete form.dataset.editId;
+    title.dataset.i18n = "newAccount";
+    title.textContent = t("newAccount");
+    form.server.value = "http://127.0.0.1:43127";
+    form.folder.dataset.custom = "";
+    form.password.required = true;
+    keep.hidden = true;
+    await fillDefaultFolder();
+  }
   dialog.showModal();
 }
 document.getElementById("cancel").onclick = () => dialog.close();
@@ -248,14 +280,17 @@ document.getElementById("pick").onclick = async () => {
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   show("");
-  const result = await window.tscloud.add({
+  const payload = {
     name: form.label.value.trim(),
     server: form.server.value.trim(),
     username: form.username.value.trim(),
     password: form.password.value,
     folder: form.folder.value.trim(),
     mode: form.mode.value,
-  });
+  };
+  const result = form.dataset.editId
+    ? await window.tscloud.update({ ...payload, id: form.dataset.editId })
+    : await window.tscloud.add(payload);
   if (result.error) {
     show(t(result.error));
     return;

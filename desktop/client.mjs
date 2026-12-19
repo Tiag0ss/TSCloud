@@ -15,11 +15,38 @@ async function ask(label, fallback = "") {
   return value || fallback;
 }
 
+async function askSecret(label) {
+  rl.pause();
+  output.write(`${label}: `);
+  const tty = Boolean(input.isTTY);
+  if (tty) input.setRawMode(true);
+  let value = "";
+  await new Promise((resolve) => {
+    const onData = (chunk) => {
+      for (const ch of chunk.toString("utf8")) {
+        if (ch === "\n" || ch === "\r") {
+          input.off("data", onData);
+          if (tty) input.setRawMode(false);
+          output.write("\n");
+          resolve();
+          return;
+        }
+        if (ch === "\u0003") process.exit(1);
+        if (ch === "\u007f" || ch === "\b") value = value.slice(0, -1);
+        else value += ch;
+      }
+    };
+    input.on("data", onData);
+  });
+  rl.resume();
+  return value;
+}
+
 async function addFromPrompt(accounts) {
   const server = (await ask("Servidor", "http://127.0.0.1:43127")).replace(/\/$/, "");
   const name = await ask("Nome");
   const username = await ask("Utilizador ou email");
-  const password = await ask("Palavra-passe");
+  const password = await askSecret("Palavra-passe");
   const folder = path.resolve(await ask("Pasta local", defaultFolder(name)));
   const mode = (await ask("Modo (drive/pasta)", "drive")) === "pasta" ? "folder" : "drive";
   const session = await login(server, username, password, name);

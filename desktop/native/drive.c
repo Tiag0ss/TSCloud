@@ -216,7 +216,11 @@ static int ts_read(const char *path, char *buf, size_t size, ts_off offset, stru
   char *response = malloc(size * 2 + 4096);
   if (!response) return -ENOMEM;
   json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"read\",\"path\":\"%s\",\"offset\":%lld,\"size\":%zu}", escaped, (long long)offset, size);
+  {
+    struct fuse_context *ctx = fuse_get_context();
+    int pid = ctx ? (int)ctx->pid : 0;
+    snprintf(payload, sizeof(payload), "{\"op\":\"read\",\"path\":\"%s\",\"offset\":%lld,\"size\":%zu,\"pid\":%d}", escaped, (long long)offset, size, pid);
+  }
   int rc = rpc(payload, response, size * 2 + 4096);
   if (rc != 0) {
     free(response);
@@ -426,16 +430,24 @@ static int connect_server(void) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) {
-    fprintf(stderr, "uso: tscloud-drive <porta> <token> <ponto-de-montagem>\n");
+  if (argc < 3) {
+    fprintf(stderr, "uso: tscloud-drive <porta> <ponto-de-montagem>\n");
     return 1;
   }
   g_port = atoi(argv[1]);
-  snprintf(g_token, sizeof(g_token), "%s", argv[2]);
+  if (!fgets(g_token, sizeof(g_token), stdin)) {
+    fprintf(stderr, "token em falta\n");
+    return 1;
+  }
+  g_token[strcspn(g_token, "\r\n")] = 0;
+  if (!g_token[0]) {
+    fprintf(stderr, "token em falta\n");
+    return 1;
+  }
   if (connect_server() != 0) {
     fprintf(stderr, "nao foi possivel ligar ao cliente\n");
     return 1;
   }
-  char *fuse_argv[] = { argv[0], argv[3], "-f", "-s", "-o", "fsname=TSCloud", NULL };
+  char *fuse_argv[] = { argv[0], argv[2], "-f", "-s", "-o", "fsname=TSCloud", NULL };
   return fuse_main(6, fuse_argv, &ops, NULL);
 }

@@ -1,5 +1,6 @@
-import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { deleteNode, downloadFile, makeFolder, renameNode, snapshot, uploadFile } from "./api.mjs";
@@ -7,6 +8,38 @@ import { cacheRoot, normalizeRel, underSkipped } from "./paths.mjs";
 
 function sha(buf) {
   return createHash("sha256").update(buf).digest("hex");
+}
+
+function tokenMatches(given, expected) {
+  const left = Buffer.from(String(given || ""));
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+async function chmodTree(dir) {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await chmod(dir, 0o700);
+  let entries = [];
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) await chmodTree(full);
+    else {
+      try {
+        await chmod(full, 0o600);
+      } catch {
+        /* o ficheiro pode ter sido removido entretanto */
+      }
+    }
+  }
+}
+
+export async function protectCache() {
+  await chmodTree(cacheRoot());
 }
 
 function parentOf(rel) {
@@ -17,6 +50,37 @@ function parentOf(rel) {
 function baseOf(rel) {
   const index = rel.lastIndexOf("/");
   return index === -1 ? rel : rel.slice(index + 1);
+}
+
+const BROWSE_READERS = new Set([
+  "thunar",
+  "nautilus",
+  "nemo",
+  "dolphin",
+  "pcmanfm",
+  "pcmanfm-qt",
+  "caja",
+  "tumbler",
+  "tumblerd",
+  "ffmpegthumbnailer",
+  "gdk-pixbuf-thumbnailer",
+  "gnome-sushi",
+  "sushi",
+  "gvfsd",
+  "gvfsd-metadata",
+  "tracker-miner-fs-3",
+  "localsearch-3",
+]);
+
+function browseRead(pid) {
+  const id = Number(pid);
+  if (!Number.isInteger(id) || id <= 0) return false;
+  try {
+    const name = readFileSync(`/proc/${id}/comm`, "utf8").trim();
+    return BROWSE_READERS.has(name);
+  } catch {
+    return false;
+  }
 }
 
 export function createDrive(account, onSync = () => {}) {
@@ -45,7 +109,16 @@ export function createDrive(account, onSync = () => {}) {
     return path.join(cacheRoot(), account.id, rel);
   }
 
-  async function fileBytes(rel) {
+  async function writeCache(rel, buf) {
+    const file = cachePath(rel);
+    await mkdir(cacheRoot(), { recursive: true, mode: 0o700 });
+    await chmod(cacheRoot(), 0o700);
+    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    await writeFile(file, buf, { mode: 0o600 });
+    await chmod(file, 0o600);
+  }
+
+  async function fileBytes(rel, announce = true) {
     const node = state.nodes.get(rel);
     if (!node || node.kind !== "file") throw Object.assign(new Error("missing"), { code: "ENOENT" });
     const cached = state.cache.get(rel);
@@ -56,10 +129,9 @@ export function createDrive(account, onSync = () => {}) {
       return buf;
     }
     const buf = await downloadFile(account, node.id);
-    await mkdir(path.dirname(cachePath(rel)), { recursive: true });
-    await writeFile(cachePath(rel), buf);
+    await writeCache(rel, buf);
     state.cache.set(rel, { version: node.version, buf });
-    onSync({ action: "download", path: rel });
+    if (announce) onSync({ action: "download", path: rel });
     return buf;
   }
 
@@ -121,7 +193,7 @@ export function createDrive(account, onSync = () => {}) {
       return { ok: true, entries: list(rel) };
     }
     if (request.op === "read") {
-      const buf = await fileBytes(rel);
+      const buf = await fileBytes(rel, !browseRead(request.pid));
       const offset = Number(request.offset) || 0;
       const size = Number(request.size) || 0;
       const slice = buf.subarray(offset, offset + size);
@@ -137,8 +209,7 @@ export function createDrive(account, onSync = () => {}) {
       const next = Buffer.alloc(Math.max(buf.length, offset + chunk.length));
       buf.copy(next);
       chunk.copy(next, offset);
-      await mkdir(path.dirname(cachePath(rel)), { recursive: true });
-      await writeFile(cachePath(rel), next);
+      await writeCache(rel, next);
       state.cache.set(rel, { version: node?.version ?? 0, buf: next });
       state.dirty.add(rel);
       if (!node) {
@@ -159,16 +230,14 @@ export function createDrive(account, onSync = () => {}) {
       const size = Math.max(0, Number(request.size) || 0);
       const next = Buffer.alloc(size);
       buf.copy(next, 0, 0, Math.min(buf.length, size));
-      await mkdir(path.dirname(cachePath(rel)), { recursive: true });
-      await writeFile(cachePath(rel), next);
+      await writeCache(rel, next);
       state.cache.set(rel, { version: node?.version ?? 0, buf: next });
       state.dirty.add(rel);
       return { ok: true };
     }
     if (request.op === "create") {
       if (state.nodes.has(rel)) return { ok: false, error: "EEXIST" };
-      await mkdir(path.dirname(cachePath(rel)), { recursive: true });
-      await writeFile(cachePath(rel), Buffer.alloc(0));
+      await writeCache(rel, Buffer.alloc(0));
       state.cache.set(rel, { version: 0, buf: Buffer.alloc(0) });
       state.dirty.add(rel);
       state.nodes.set(rel, {
@@ -254,7 +323,7 @@ export async function startDriveServer(account, onSync = () => {}) {
           continue;
         }
         if (!authed) {
-          authed = request.token === token;
+          authed = tokenMatches(request.token, token);
           socket.write(`${JSON.stringify({ ok: authed })}\n`);
           if (!authed) socket.end();
           continue;

@@ -15,6 +15,12 @@ function publicUser(user: { id: string; username: string; role: "user" | "admin"
   return { id: user.id, username: user.username, role: user.role, email: user.email };
 }
 
+function sessionCookie(request: Request, value: string, maxAge: number) {
+  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const https = forwarded ? forwarded === "https" : new URL(request.url).protocol === "https:";
+  return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
+}
+
 export async function GET(request: Request) {
   const user = await currentUser(request);
   if (!user) return json({ user: null });
@@ -35,7 +41,7 @@ export async function POST(request: Request) {
     const match = cookie.match(new RegExp(`(?:^|; )${SESSION_COOKIE}=([^;]+)`));
     await destroySession(match?.[1]);
     const res = json({ ok: true });
-    res.headers.append("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+    res.headers.append("set-cookie", sessionCookie(request, "", 0));
     return res;
   }
   if (action === "email") {
@@ -71,7 +77,7 @@ export async function POST(request: Request) {
     await insertUser(id, username, email, await hashPassword(password), role);
     await ensureRoot(id);
     clearFailures(attemptKey);
-    return issue(id, username, role, email);
+    return issue(request, id, username, role, email);
   }
   if (!isUsername(username) && !(looksLikeEmail(username) && normalizeEmail(username))) {
     return json({ error: "invalid" }, 400);
@@ -89,15 +95,12 @@ export async function POST(request: Request) {
   }
   clearFailures(attemptKey);
   await ensureRoot(row.id);
-  return issue(row.id, row.username, row.role, row.email);
+  return issue(request, row.id, row.username, row.role, row.email);
 }
 
-async function issue(id: string, username: string, role: "user" | "admin", email: string | null) {
+async function issue(request: Request, id: string, username: string, role: "user" | "admin", email: string | null) {
   const session = await createSession(id);
   const res = json({ user: { id, username, role, email } });
-  res.headers.append(
-    "set-cookie",
-    `${SESSION_COOKIE}=${session.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 24 * 60 * 60}`,
-  );
+  res.headers.append("set-cookie", sessionCookie(request, session.token, 30 * 24 * 60 * 60));
   return res;
 }

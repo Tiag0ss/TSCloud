@@ -13,6 +13,8 @@ import { loadLocale, loadNotifications, saveLocale, saveNotifications } from "..
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let windowRef = null;
+let optionsWindow = null;
+const historyWindows = new Map();
 let tray = null;
 let quitting = false;
 let stopped = false;
@@ -26,10 +28,30 @@ const ACTION_KEYS = {
   conflict: "syncConflict",
 };
 
+const WINDOW_WIDTH = 760;
+const WINDOW_HEIGHT = 720;
+
+function lockWindowSize() {
+  if (!windowRef || windowRef.isDestroyed()) return;
+  windowRef.setResizable(false);
+  windowRef.setMinimumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+  windowRef.setMaximumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+  if (!windowRef.isFullScreen()) windowRef.setSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+}
+
+function unlockWindowSize() {
+  if (!windowRef || windowRef.isDestroyed()) return;
+  windowRef.setMaximumSize(100000, 100000);
+  windowRef.setMinimumSize(WINDOW_WIDTH, WINDOW_HEIGHT);
+  windowRef.setResizable(true);
+}
+
 async function recordSync(event) {
   try {
     const items = await addHistory(event);
-    if (windowRef && !windowRef.isDestroyed()) windowRef.webContents.send("history:changed", items);
+    for (const target of BrowserWindow.getAllWindows()) {
+      if (!target.isDestroyed()) target.webContents.send("history:changed", items);
+    }
     if (!notifications || !Notification.isSupported()) return;
     const action = translate(locale, ACTION_KEYS[event.action] || "syncUpload");
     new Notification({
@@ -89,10 +111,21 @@ function iconPath() {
   return candidates.find((item) => existsSync(item)) || candidates[1];
 }
 
+function releaseWindowSizeSoon() {
+  setTimeout(() => {
+    if (!windowRef || windowRef.isDestroyed() || !windowRef.isVisible()) return;
+    void windowExpanded().then((expanded) => {
+      if (!expanded) unlockWindowSize();
+    });
+  }, 400);
+}
+
 function showWindow() {
   if (!windowRef) return;
+  lockWindowSize();
   windowRef.show();
   windowRef.focus();
+  releaseWindowSizeSoon();
 }
 
 function notifyAccountsChanged() {
@@ -122,14 +155,64 @@ async function toggleAccount(id) {
   notifyAccountsChanged();
 }
 
+function panelWindow(width, height) {
+  return new BrowserWindow({
+    width,
+    height,
+    minWidth: width,
+    minHeight: height,
+    maxWidth: width,
+    maxHeight: height,
+    resizable: false,
+    center: true,
+    frame: false,
+    show: false,
+    backgroundColor: "#0f1720",
+    autoHideMenuBar: true,
+    icon: iconPath(),
+    webPreferences: {
+      preload: path.join(here, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+}
+
+function revealPanel(win) {
+  win.setMenuBarVisibility(false);
+  win.once("ready-to-show", () => {
+    if (!win.isDestroyed()) win.show();
+  });
+}
+
 function openAccountHistory(id) {
-  showWindow();
-  if (windowRef && !windowRef.isDestroyed()) windowRef.webContents.send("history:open", id);
+  const existing = historyWindows.get(id);
+  if (existing && !existing.isDestroyed()) {
+    existing.show();
+    existing.focus();
+    return;
+  }
+  const win = panelWindow(560, 520);
+  historyWindows.set(id, win);
+  win.on("closed", () => {
+    if (historyWindows.get(id) === win) historyWindows.delete(id);
+  });
+  revealPanel(win);
+  void win.loadFile(path.join(here, "../ui/history.html"), { query: { account: id } });
 }
 
 function openOptions() {
-  showWindow();
-  if (windowRef && !windowRef.isDestroyed()) windowRef.webContents.send("options:open");
+  if (optionsWindow && !optionsWindow.isDestroyed()) {
+    optionsWindow.show();
+    optionsWindow.focus();
+    return;
+  }
+  optionsWindow = panelWindow(420, 220);
+  optionsWindow.on("closed", () => {
+    optionsWindow = null;
+  });
+  revealPanel(optionsWindow);
+  void optionsWindow.loadFile(path.join(here, "../ui/options.html"));
 }
 
 async function trayMenu() {
@@ -195,7 +278,7 @@ function localePayload() {
     notifications,
     messages: Object.fromEntries(
       [
-        "title", "add", "lead", "empty", "newAccount", "name", "server", "username", "password", "folder",
+        "title", "add", "lead", "empty", "newAccount", "edit", "editAccount", "passwordKeep", "password_needed", "name", "server", "username", "password", "folder",
         "choose", "folderHint", "mode", "drive", "syncFolder", "cancel", "save", "folderMode", "driveMode",
         "active", "stopped", "start", "stop", "openFolder", "remove", "language", "menuAccount", "menuHistory", "menuOptions", "minimize", "maximize", "restore", "closeWindow",
         "history", "historyEmpty", "notifications", "syncDownload", "syncUpload", "syncDelete", "syncConflict", "quit", "loadFailed", "need_fields",
@@ -207,8 +290,15 @@ function localePayload() {
 
 async function createWindow() {
   windowRef = new BrowserWindow({
-    width: 760,
-    height: 720,
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
+    minWidth: WINDOW_WIDTH,
+    minHeight: WINDOW_HEIGHT,
+    maxWidth: WINDOW_WIDTH,
+    maxHeight: WINDOW_HEIGHT,
+    resizable: false,
+    center: true,
+    show: false,
     frame: false,
     backgroundColor: "#0f1720",
     autoHideMenuBar: true,
@@ -235,6 +325,7 @@ async function createWindow() {
   windowRef.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();
+    lockWindowSize();
     windowRef.hide();
   });
   await windowRef.loadFile(path.join(here, "../ui/index.html"));
@@ -268,6 +359,52 @@ ipcMain.handle("accounts:add", async (_event, payload) => {
   } catch {
     return { error: "login_failed" };
   }
+});
+
+ipcMain.handle("accounts:update", async (_event, payload) => {
+  const id = String(payload?.id || "");
+  const name = folderName(payload?.name);
+  const server = String(payload?.server || "").replace(/\/$/, "");
+  const username = String(payload?.username || "").trim();
+  const password = String(payload?.password || "");
+  const folder = path.resolve(String(payload?.folder || "").trim() || defaultFolder(name));
+  const mode = payload?.mode === "folder" ? "folder" : "drive";
+  if (!id || !name || !validServer(server) || !username) return { error: "need_fields" };
+  const accounts = await loadAccounts();
+  const index = accounts.findIndex((account) => account.id === id);
+  if (index < 0) return { error: "not_found" };
+  if (accounts.some((account) => account.id !== id && (account.name || account.username) === name)) return { error: "name_taken" };
+  if (accounts.some((account) => account.id !== id && account.folder === folder)) return { error: "folder_taken" };
+  const current = accounts[index];
+  const authChanged = server !== current.server || username !== current.username;
+  if ((authChanged || password) && !password) return { error: "password_needed" };
+  let token = current.token;
+  if (password) {
+    try {
+      const session = await login(server, username, password, name);
+      token = session.token;
+    } catch {
+      return { error: "login_failed" };
+    }
+  }
+  const wasRunning = runtime.status().some((item) => item.id === id);
+  if (wasRunning) await runtime.stop(id);
+  const account = { ...current, name, server, username, token, folder, mode };
+  accounts[index] = account;
+  await saveAccounts(accounts);
+  if (wasRunning) {
+    try {
+      await runtime.start(account);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      await refreshTray();
+      notifyAccountsChanged();
+      return { error: code === "missing_helper" || code === "mount_failed" ? code : "start_failed" };
+    }
+  }
+  await refreshTray();
+  notifyAccountsChanged();
+  return { ok: true };
 });
 
 ipcMain.handle("accounts:remove", async (_event, id) => {
@@ -307,6 +444,9 @@ ipcMain.handle("locale:set", async (_event, next) => {
   locale = next;
   await saveLocale(locale);
   await refreshTray();
+  for (const target of BrowserWindow.getAllWindows()) {
+    if (!target.isDestroyed()) target.webContents.send("locale:changed");
+  }
   return localePayload();
 });
 
@@ -315,6 +455,9 @@ ipcMain.handle("history:list", async (_event, accountId) => loadHistory(typeof a
 ipcMain.handle("notifications:set", async (_event, enabled) => {
   notifications = Boolean(enabled);
   await saveNotifications(notifications);
+  for (const target of BrowserWindow.getAllWindows()) {
+    if (!target.isDestroyed()) target.webContents.send("notifications:changed", notifications);
+  }
   return { notifications };
 });
 
@@ -332,6 +475,7 @@ ipcMain.handle("app:quit", async () => {
 ipcMain.handle("window:minimize", async () => {
   if (!windowRef) return { ok: true };
   if (process.platform === "linux") {
+    lockWindowSize();
     windowRef.hide();
     return { ok: true };
   }
@@ -344,9 +488,16 @@ ipcMain.handle("window:toggle-maximize", async () => {
   const expanded = await windowExpanded();
   if (process.platform === "linux") {
     // Hyprland treats a maximize request as a toggle of its own maximize mode.
-    windowRef.maximize();
-    await new Promise((resolve) => setTimeout(resolve, 180));
-    if ((await windowExpanded()) === expanded) windowRef.setFullScreen(!expanded);
+    if (expanded) {
+      windowRef.setFullScreen(false);
+      windowRef.unmaximize();
+    } else {
+      unlockWindowSize();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      windowRef.maximize();
+      await new Promise((resolve) => setTimeout(resolve, 180));
+      if (!(await windowExpanded())) windowRef.setFullScreen(true);
+    }
   } else if (expanded) {
     windowRef.unmaximize();
   } else {

@@ -61,7 +61,7 @@ export default function SharePage() {
       {needsPassword ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void load(password); }}>
           <p>{t("needSharePassword")}</p>
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
           <Button type="submit">{t("unlock")}</Button>
         </form>
       ) : null}

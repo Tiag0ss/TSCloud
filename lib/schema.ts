@@ -1,5 +1,6 @@
 import { execute, query } from "./db";
 import type { RowDataPacket } from "mysql2";
+import { sha256Hex } from "./crypto";
 
 let ready: Promise<void> | null = null;
 
@@ -20,6 +21,22 @@ async function hasColumn(table: string, column: string) {
 async function addColumn(table: string, column: string, ddl: string) {
   if (await hasColumn(table, column)) return;
   await execute(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
+async function hashShareTokens() {
+  const rows = await query<RowDataPacket[]>(
+    `SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'share_links' AND COLUMN_NAME = 'token'`,
+  );
+  if (Number(rows[0]?.len) < 64) {
+    await execute("ALTER TABLE share_links MODIFY COLUMN token CHAR(64) NOT NULL");
+  }
+  const links = await query<RowDataPacket[]>("SELECT token FROM share_links");
+  for (const row of links) {
+    const token = String(row.token ?? "").trim();
+    if (token.length !== 48) continue;
+    await execute("UPDATE share_links SET token = ? WHERE token = ?", [sha256Hex(token), token]);
+  }
 }
 
 async function widenSettingsValue() {
@@ -80,7 +97,7 @@ async function runMigrate() {
   `);
   await execute(`
     CREATE TABLE IF NOT EXISTS share_links (
-      token CHAR(48) PRIMARY KEY,
+      token CHAR(64) PRIMARY KEY,
       node_id CHAR(36) NOT NULL,
       owner_id CHAR(36) NOT NULL,
       permission ENUM('read','edit') NOT NULL,
@@ -174,6 +191,7 @@ async function runMigrate() {
     )
   `);
   await widenSettingsValue();
+  await hashShareTokens();
   await execute(`
     CREATE TABLE IF NOT EXISTS password_resets (
       id CHAR(36) PRIMARY KEY,

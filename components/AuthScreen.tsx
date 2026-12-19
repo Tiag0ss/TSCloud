@@ -65,6 +65,7 @@ export function AuthScreen({
       );
       return;
     }
+    setPassword("");
     onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null);
   }
 

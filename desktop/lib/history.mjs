@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { configDir } from "./paths.mjs";
 
@@ -34,6 +34,8 @@ export async function addHistory(entry) {
     next.push(item);
   }
   await mkdir(configDir(), { recursive: true, mode: 0o700 });
+  await chmod(configDir(), 0o700);
   await writeFile(file(), JSON.stringify(next, null, 2), { mode: 0o600 });
+  await chmod(file(), 0o600);
   return next;
 }

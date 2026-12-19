@@ -161,6 +161,7 @@ export function DriveDialogs({
                 value={field}
                 onChange={(e) => onField(e.target.value)}
                 placeholder={dialog?.kind === "protect" || dialog?.kind === "unlock" ? t("folderPassword") : t("name")}
+                autoComplete={dialog?.kind === "protect" || dialog?.kind === "unlock" ? "off" : undefined}
               />
               {dialog?.kind === "protect" && dialog.node?.protected ? (
                 <Button type="button" variant="outline" onClick={async () => {
