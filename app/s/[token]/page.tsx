@@ -1,0 +1,105 @@
+"use client";
+
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n/provider";
+
+export default function SharePage() {
+  const { token } = useParams<{ token: string }>();
+  const { t } = useI18n();
+  const [password, setPassword] = useState("");
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [payload, setPayload] = useState<{ node: { name: string; kind: string }; permission: string; text: string | null; children?: { id: string; name: string }[] } | null>(null);
+  const [text, setText] = useState("");
+
+  async function load(pass = password) {
+    const res = await fetch(`/api/public/${token}`, { headers: pass ? { "x-share-password": pass } : {} });
+    const data = await res.json();
+    if (res.status === 401) {
+      setNeedsPassword(true);
+      return;
+    }
+    if (!res.ok) {
+      setError(t("error"));
+      return;
+    }
+    setNeedsPassword(false);
+    setPayload(data);
+    setText(data.text ?? "");
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const res = await fetch(`/api/public/${token}`);
+      const data = await res.json();
+      if (cancelled) return;
+      if (res.status === 401) {
+        setNeedsPassword(true);
+        return;
+      }
+      if (!res.ok) {
+        setError(t("error"));
+        return;
+      }
+      setPayload(data);
+      setText(data.text ?? "");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, t]);
+
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+      <h1 className="text-2xl font-semibold">{t("shareTitle")}</h1>
+      {needsPassword ? (
+        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void load(password); }}>
+          <p>{t("needSharePassword")}</p>
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Button type="submit">{t("unlock")}</Button>
+        </form>
+      ) : null}
+      {error ? <p className="text-destructive">{error}</p> : null}
+      {payload ? (
+        <>
+          <p className="font-medium">{payload.node.name}</p>
+          {payload.node.kind === "file" ? (
+            <Button variant="outline" onClick={async () => {
+              const res = await fetch(`/api/public/${token}?download=1`, { headers: password ? { "x-share-password": password } : {} });
+              if (!res.ok) {
+                setError(t("error"));
+                return;
+              }
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = payload.node.name;
+              link.click();
+              URL.revokeObjectURL(url);
+            }}>{t("download")}</Button>
+          ) : null}
+          {payload.text !== null && payload.text !== undefined ? (
+            <>
+              <textarea className="min-h-64 rounded-lg border bg-card p-3 font-mono text-sm" value={text} readOnly={payload.permission !== "edit"} onChange={(e) => setText(e.target.value)} />
+              {payload.permission === "edit" ? (
+                <Button onClick={async () => {
+                  await fetch(`/api/public/${token}`, { method: "PUT", headers: password ? { "x-share-password": password } : {}, body: text });
+                }}>{t("save")}</Button>
+              ) : null}
+            </>
+          ) : null}
+          {payload.children ? (
+            <ul className="list-disc pl-5">
+              {payload.children.map((child) => <li key={child.id}>{child.name}</li>)}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+    </main>
+  );
+}
