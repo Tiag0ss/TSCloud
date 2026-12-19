@@ -8,22 +8,44 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { UserMenu } from "@/components/UserMenu";
 import { useI18n } from "@/lib/i18n/provider";
 
-export function AuthScreen({ onReady }: { onReady: (username: string, role: "user" | "admin") => void }) {
+export function AuthScreen({
+  onReady,
+}: {
+  onReady: (username: string, role: "user" | "admin", email: string | null) => void;
+}) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
+    if (mode === "forgot") {
+      const res = await fetch("/api/auth/forgot", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username }),
+      });
+      const data = await res.json();
+      setBusy(false);
+      if (!res.ok) {
+        setError(data.error === "too_many" ? t("tooMany") : t("invalidAccount"));
+        return;
+      }
+      setNotice(t("forgotPasswordSent"));
+      return;
+    }
     const res = await fetch("/api/auth", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: mode, username, password }),
+      body: JSON.stringify(mode === "register" ? { action: mode, username, email, password } : { action: mode, username, password }),
     });
     const data = await res.json();
     setBusy(false);
@@ -31,17 +53,19 @@ export function AuthScreen({ onReady }: { onReady: (username: string, role: "use
       setError(
         data.error === "taken"
           ? t("taken")
-          : data.error === "invalid"
-            ? t("invalidAccount")
-            : data.error === "too_many"
-              ? t("tooMany")
-              : data.error === "disabled"
-                ? t("accountDisabled")
-                : t("badLogin"),
+          : data.error === "email_taken"
+            ? t("emailTaken")
+            : data.error === "invalid"
+              ? t("invalidAccount")
+              : data.error === "too_many"
+                ? t("tooMany")
+                : data.error === "disabled"
+                  ? t("accountDisabled")
+                  : t("badLogin"),
       );
       return;
     }
-    onReady(data.user.username, data.user.role === "admin" ? "admin" : "user");
+    onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null);
   }
 
   return (
@@ -63,22 +87,50 @@ export function AuthScreen({ onReady }: { onReady: (username: string, role: "use
           <UserMenu />
         </div>
         <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border bg-card p-6 shadow-sm">
-          <div className="flex gap-2">
-            <Button type="button" variant={mode === "login" ? "default" : "outline"} onClick={() => setMode("login")}>
-              {t("login")}
-            </Button>
-            <Button type="button" variant={mode === "register" ? "default" : "outline"} onClick={() => setMode("register")}>
-              {t("register")}
-            </Button>
-          </div>
-          <Label htmlFor="username">{t("username")}</Label>
+          {mode === "forgot" ? (
+            <>
+              <h1 className="font-medium">{t("resetPassword")}</h1>
+              <p className="text-sm text-muted-foreground">{t("forgotPasswordLead")}</p>
+            </>
+          ) : (
+            <div className="flex gap-2">
+              <Button type="button" variant={mode === "login" ? "default" : "outline"} onClick={() => setMode("login")}>
+                {t("login")}
+              </Button>
+              <Button type="button" variant={mode === "register" ? "default" : "outline"} onClick={() => setMode("register")}>
+                {t("register")}
+              </Button>
+            </div>
+          )}
+          <Label htmlFor="username">{mode === "login" || mode === "forgot" ? t("usernameOrEmail") : t("username")}</Label>
           <Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-          <Label htmlFor="password">{t("password")}</Label>
-          <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          {mode === "register" ? (
+            <>
+              <Label htmlFor="email">{t("email")}</Label>
+              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </>
+          ) : null}
+          {mode === "forgot" ? null : (
+            <>
+              <Label htmlFor="password">{t("password")}</Label>
+              <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
+            </>
+          )}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
           <Button type="submit" disabled={busy}>
-            {busy ? t("loading") : mode === "login" ? t("login") : t("register")}
+            {busy ? t("loading") : mode === "login" ? t("login") : mode === "register" ? t("register") : t("resetPassword")}
           </Button>
+          {mode === "login" ? (
+            <button type="button" className="text-left text-sm text-muted-foreground hover:text-foreground" onClick={() => { setMode("forgot"); setError(""); setNotice(""); }}>
+              {t("forgotPassword")}
+            </button>
+          ) : null}
+          {mode === "forgot" ? (
+            <button type="button" className="text-left text-sm text-muted-foreground hover:text-foreground" onClick={() => { setMode("login"); setError(""); setNotice(""); }}>
+              {t("login")}
+            </button>
+          ) : null}
         </form>
       </section>
     </main>

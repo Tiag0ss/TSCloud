@@ -1,6 +1,6 @@
+import { adminOverview } from "@/lib/admin";
 import { requireAdmin } from "@/lib/guard";
 import { json } from "@/lib/http";
-import { adminOverview } from "@/lib/users";
 
 export async function GET(request: Request) {
   const auth = await requireAdmin(request);

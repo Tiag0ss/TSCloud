@@ -1,5 +1,5 @@
-import { AdminApp } from "@/app/admin/_components/AdminApp";
+import { redirect } from "next/navigation";
 
 export default function AdminPage() {
-  return <AdminApp />;
+  redirect("/?folder=admin");
 }

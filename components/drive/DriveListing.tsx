@@ -7,10 +7,12 @@ import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function DriveListing({
+  username,
   dragging,
   searching,
   searchingAll,
   favoritesView = false,
+  sharedView = false,
   folder,
   visible,
   onOpen,
@@ -21,10 +23,12 @@ export function DriveListing({
   favoriteIds,
   onFavorite,
 }: {
+  username: string;
   dragging: boolean;
   searching: boolean;
   searchingAll: boolean;
   favoritesView?: boolean;
+  sharedView?: boolean;
   folder: NodeItem | null;
   visible: NodeItem[];
   onOpen: (node: NodeItem) => void;
@@ -51,8 +55,8 @@ export function DriveListing({
         </div>
       ) : visible.length === 0 ? (
         <div className="px-5 py-12 text-center">
-          <p className="font-medium">{searchingAll ? t("noResults") : favoritesView ? t("favoritesEmpty") : t("empty")}</p>
-          {!searchingAll && !favoritesView ? <p className="mt-1 text-sm text-muted-foreground">{t("emptyHint")}</p> : null}
+          <p className="font-medium">{searchingAll ? t("noResults") : favoritesView ? t("favoritesEmpty") : sharedView ? t("sharedEmpty") : t("empty")}</p>
+          {!searchingAll && !favoritesView && !sharedView ? <p className="mt-1 text-sm text-muted-foreground">{t("emptyHint")}</p> : null}
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -64,6 +68,7 @@ export function DriveListing({
                 </th>
                 <th className="px-4 py-2 font-medium">{t("name")}</th>
                 {searchingAll ? <th className="hidden px-4 py-2 font-medium sm:table-cell">{t("location")}</th> : null}
+                <th className="hidden px-4 py-2 font-medium sm:table-cell">{t("owner")}</th>
                 <th className="hidden px-4 py-2 font-medium sm:table-cell">{t("modified")}</th>
                 <th className="hidden px-4 py-2 font-medium md:table-cell">{t("size")}</th>
                 <th className="px-4 py-2 text-right font-medium">{t("actions")}</th>
@@ -74,6 +79,7 @@ export function DriveListing({
                 <DriveListingRow
                   key={node.id}
                   node={node}
+                  username={username}
                   searchingAll={searchingAll}
                   favorite={favoriteIds.has(node.id)}
                   onOpen={onOpen}

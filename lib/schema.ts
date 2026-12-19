@@ -22,6 +22,16 @@ async function addColumn(table: string, column: string, ddl: string) {
   await execute(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
 }
 
+async function widenSettingsValue() {
+  const rows = await query<RowDataPacket[]>(
+    `SELECT DATA_TYPE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'app_settings' AND COLUMN_NAME = 'value'`,
+  );
+  if (rows[0]?.DATA_TYPE === "varchar") {
+    await execute("ALTER TABLE app_settings MODIFY COLUMN value TEXT NOT NULL");
+  }
+}
+
 async function runMigrate() {
   await execute(`
     CREATE TABLE IF NOT EXISTS users (
@@ -131,6 +141,7 @@ async function runMigrate() {
   `);
   await addColumn("users", "role", "role ENUM('user','admin') NOT NULL DEFAULT 'user'");
   await addColumn("users", "disabled", "disabled TINYINT(1) NOT NULL DEFAULT 0");
+  await addColumn("users", "email", "email VARCHAR(255) NULL UNIQUE");
   await addColumn("nodes", "folder_color", "folder_color VARCHAR(16) NULL");
   await addColumn("nodes", "folder_icon", "folder_icon VARCHAR(32) NULL");
   await execute(`
@@ -160,6 +171,17 @@ async function runMigrate() {
     CREATE TABLE IF NOT EXISTS app_settings (
       name VARCHAR(64) PRIMARY KEY,
       value VARCHAR(255) NOT NULL
+    )
+  `);
+  await widenSettingsValue();
+  await execute(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id CHAR(36) PRIMARY KEY,
+      user_id CHAR(36) NOT NULL,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      expires_at DATETIME NOT NULL,
+      created_at DATETIME NOT NULL,
+      INDEX (user_id)
     )
   `);
   await execute(

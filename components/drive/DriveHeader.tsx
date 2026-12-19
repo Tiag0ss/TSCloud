@@ -12,20 +12,24 @@ export function DriveHeader({
   username,
   isAdmin = false,
   onLogout,
+  onAdmin,
   crumbs,
   query,
   onQuery,
   onOpenNav,
   onGoTo,
+  hideSearch = false,
 }: {
   username: string;
   isAdmin?: boolean;
   onLogout: () => void;
+  onAdmin?: () => void;
   crumbs: NodeItem[];
   query: string;
   onQuery: (value: string) => void;
   onOpenNav: () => void;
   onGoTo: (index: number) => void;
+  hideSearch?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -48,18 +52,20 @@ export function DriveHeader({
                   onGoTo(index === 0 ? -1 : index);
                 }}
               >
-                {item.id === "favorites" ? t("favorites") : item.home ? t("home") : item.shared ? item.name || item.ownerName || t("sharedWithMe") : item.root || (!item.parentId && !item.name) ? t("root") : item.name}
+                {item.id === "favorites" ? t("favorites") : item.id === "shared" ? t("sharedWithMe") : item.id === "admin" ? t("admin") : item.home ? t("home") : item.shared ? item.name || item.ownerName || t("sharedWithMe") : item.root || (!item.parentId && !item.name) ? t("root") : item.name}
               </button>
             </span>
           ))}
         </nav>
       </div>
-      <div className="relative ml-auto w-full sm:w-72">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input className="pl-8" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
-      </div>
+      {hideSearch ? <span className="ml-auto" /> : (
+        <div className="relative ml-auto w-full sm:w-72">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-8" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
+        </div>
+      )}
       <div className="md:hidden">
-        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} />
+        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} onAdmin={onAdmin} />
       </div>
     </header>
   );

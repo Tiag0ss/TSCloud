@@ -1,8 +1,15 @@
 import { purgeUser } from "@/lib/accounts";
+import { MAX_PASSWORD_LENGTH } from "@/lib/config";
 import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
-import { countAdmins, findUserById, setUserDisabled, setUserRole } from "@/lib/users";
+import { normalizeEmail } from "@/lib/identity";
+import { hashPassword } from "@/lib/password";
+import { countAdmins, emailTaken, findUserById, setUserDisabled, setUserEmail, setUserPassword, setUserRole } from "@/lib/users";
 import { readJsonObject } from "@/lib/validate";
+
+function publicAdminUser(user: NonNullable<Awaited<ReturnType<typeof findUserById>>>) {
+  return { id: user.id, username: user.username, email: user.email, role: user.role, disabled: user.disabled };
+}
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const blocked = refuseCrossSite(request);
@@ -27,12 +34,18 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
     await setUserRole(id, body.role);
   }
+  if (typeof body.email === "string") {
+    const email = normalizeEmail(body.email);
+    if (!email) return json({ error: "invalid" }, 400);
+    if (await emailTaken(email, id)) return json({ error: "email_taken" }, 409);
+    await setUserEmail(id, email);
+  }
+  if (typeof body.password === "string") {
+    if (body.password.length < 8 || body.password.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
+    await setUserPassword(id, await hashPassword(body.password));
+  }
   const fresh = await findUserById(id);
-  return json({
-    user: fresh
-      ? { id: fresh.id, username: fresh.username, role: fresh.role, disabled: fresh.disabled }
-      : null,
-  });
+  return json({ user: fresh ? publicAdminUser(fresh) : null });
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {

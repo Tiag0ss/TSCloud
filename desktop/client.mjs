@@ -116,7 +116,7 @@ async function syncOnce(server, token, folder, state) {
 
 async function main() {
   const server = (await ask("Servidor", "http://127.0.0.1:43127")).replace(/\/$/, "");
-  const username = await ask("Utilizador");
+  const username = await ask("Utilizador ou email");
   const password = await ask("Palavra-passe");
   const folder = path.resolve(await ask("Pasta local", path.join(process.cwd(), "TSCloud")));
   await mkdir(folder, { recursive: true });

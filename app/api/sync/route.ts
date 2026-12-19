@@ -7,7 +7,7 @@ import { migrate } from "@/lib/schema";
 import { newToken, currentUser } from "@/lib/session";
 import { sha256Hex } from "@/lib/crypto";
 import { insertDevice, updateDeviceCursor } from "@/lib/devices";
-import { findUserByUsername } from "@/lib/users";
+import { findUserByLogin } from "@/lib/users";
 import { listSyncNodes, visibleSyncChanges } from "@/lib/sync";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     noteFailure(attemptKey);
     return json({ error: "credentials" }, 401);
   }
-  const user = await findUserByUsername(username);
+  const user = await findUserByLogin(username);
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     noteFailure(attemptKey);
     return json({ error: "credentials" }, 401);

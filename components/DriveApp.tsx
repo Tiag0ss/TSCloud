@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { AdminPanel } from "@/app/admin/_components/AdminPanel";
 import { FilePreview } from "@/components/FilePreview";
 import { DriveDialogs } from "@/components/drive/DriveDialogs";
 import { DriveHeader } from "@/components/drive/DriveHeader";
@@ -19,19 +21,26 @@ export function DriveApp({
   onLogout: () => void;
 }) {
   const drive = useDrive();
+  const adminView = isAdmin && drive.folderId === "admin";
+  const openHome = drive.openHome;
+
+  useEffect(() => {
+    if (drive.folderId === "admin" && !isAdmin) void openHome();
+  }, [drive.folderId, isAdmin, openHome]);
 
   return (
     <div
       className="flex min-h-screen bg-background"
       onDragOver={(event) => {
         event.preventDefault();
+        if (adminView) return;
         drive.setDragging(true);
       }}
       onDragLeave={() => drive.setDragging(false)}
       onDrop={(event) => {
         event.preventDefault();
         drive.setDragging(false);
-        if (drive.folder?.access === "read") return;
+        if (adminView || drive.folder?.access === "read") return;
         void drive.uploadFiles(event.dataTransfer.files);
       }}
     >
@@ -42,8 +51,6 @@ export function DriveApp({
         navOpen={drive.navOpen}
         tree={drive.tree}
         extraRoots={drive.extraRoots}
-        sharedTrees={drive.sharedTrees}
-        sharedFiles={drive.sharedFiles}
         favoriteIds={drive.favoriteIds}
         folderId={drive.folderId}
         expanded={drive.expanded}
@@ -53,42 +60,53 @@ export function DriveApp({
         onAction={drive.runTreeAction}
         onOpenHome={() => void drive.openHome()}
         onOpenFavorites={() => void drive.openFavorites()}
-        onOpenSharedFile={(node) => void drive.openNode(node)}
+        onOpenShared={() => void drive.openShared()}
+        onOpenAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <DriveHeader
           username={username}
           isAdmin={isAdmin}
           onLogout={onLogout}
+          onAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
           crumbs={drive.crumbs}
           query={drive.query}
           onQuery={drive.setQuery}
           onOpenNav={() => drive.setNavOpen(true)}
           onGoTo={(index) => void drive.goTo(index)}
+          hideSearch={adminView}
         />
-        <DriveToolbar
-          busy={drive.busy}
-          readOnly={drive.folder?.access === "read" || drive.folderId === "favorites"}
-          onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
-          onNewFile={() => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file" }); }}
-          onUpload={(files) => void drive.uploadFiles(files)}
-        />
-        {drive.status ? <p className="px-4 pb-2 text-sm text-destructive md:px-6">{drive.status}</p> : null}
-        <DriveListing
-          dragging={drive.dragging}
-          searching={drive.searching}
-          searchingAll={drive.searchingAll}
-          favoritesView={drive.folderId === "favorites"}
-          folder={drive.folder}
-          visible={drive.visible}
-          onOpen={(node) => void drive.openNode(node)}
-          onEdit={(node) => void drive.startEdit(node)}
-          onHistory={drive.setHistoryNode}
-          onDialog={drive.setDialog}
-          onField={drive.setField}
-          favoriteIds={drive.favoriteIds}
-          onFavorite={(node) => void drive.toggleFavorite(node)}
-        />
+        {adminView ? (
+          <AdminPanel username={username} />
+        ) : (
+          <>
+            <DriveToolbar
+              busy={drive.busy}
+              readOnly={drive.folder?.access === "read" || drive.folderId === "favorites" || drive.folderId === "shared"}
+              onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
+              onNewFile={() => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file" }); }}
+              onUpload={(files) => void drive.uploadFiles(files)}
+            />
+            {drive.status ? <p className="px-4 pb-2 text-sm text-destructive md:px-6">{drive.status}</p> : null}
+            <DriveListing
+              username={username}
+              dragging={drive.dragging}
+              searching={drive.searching}
+              searchingAll={drive.searchingAll}
+              favoritesView={drive.folderId === "favorites"}
+              sharedView={drive.folderId === "shared"}
+              folder={drive.folder}
+              visible={drive.visible}
+              onOpen={(node) => void drive.openNode(node)}
+              onEdit={(node) => void drive.startEdit(node)}
+              onHistory={drive.setHistoryNode}
+              onDialog={drive.setDialog}
+              onField={drive.setField}
+              favoriteIds={drive.favoriteIds}
+              onFavorite={(node) => void drive.toggleFavorite(node)}
+            />
+          </>
+        )}
       </div>
       <DriveDialogs
         dialog={drive.dialog}

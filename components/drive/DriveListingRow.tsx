@@ -23,6 +23,7 @@ function downloadNode(id: string) {
 
 export function DriveListingRow({
   node,
+  username,
   searchingAll,
   favorite,
   onOpen,
@@ -33,6 +34,7 @@ export function DriveListingRow({
   onFavorite,
 }: {
   node: NodeItem;
+  username: string;
   searchingAll: boolean;
   favorite: boolean;
   onOpen: (node: NodeItem) => void;
@@ -47,6 +49,7 @@ export function DriveListingRow({
   const isOwner = !node.shared && node.access !== "read" && node.access !== "edit";
   const isDriveRoot = Boolean(node.root) || (!node.parentId && !node.name && node.kind === "folder" && !node.shared);
   const label = node.root || (!node.parentId && !node.name) ? t("root") : node.name;
+  const owner = node.ownerName || username;
 
   return (
     <tr className="border-b last:border-0 hover:bg-muted/60">
@@ -59,10 +62,12 @@ export function DriveListingRow({
           <span className="font-medium">{label}</span>
           {node.protected ? <Lock className="size-3.5 text-muted-foreground" /> : null}
         </button>
+        <p className="mt-0.5 pl-8 text-xs text-muted-foreground sm:hidden">{owner}</p>
       </td>
       {searchingAll ? (
         <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{node.path || t("root")}</td>
       ) : null}
+      <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{owner}</td>
       <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{formatWhen(node.updatedAt, locale)}</td>
       <td className="hidden px-4 py-2.5 text-muted-foreground md:table-cell">{node.kind === "file" ? formatSize(node.size) : "—"}</td>
       <td className="px-4 py-2.5 text-right">

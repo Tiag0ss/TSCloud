@@ -11,12 +11,18 @@ import { useI18n } from "@/lib/i18n/provider";
 const FOLDER_PARAM = "folder";
 const HOME_ID = "home";
 const FAVORITES_ID = "favorites";
+const SHARED_ID = "shared";
+const ADMIN_ID = "admin";
 const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readFolderParam() {
   const value = new URLSearchParams(window.location.search).get(FOLDER_PARAM);
-  if (value === HOME_ID || value === FAVORITES_ID) return value;
+  if (value === HOME_ID || value === FAVORITES_ID || value === SHARED_ID || value === ADMIN_ID) return value;
   return value && FOLDER_ID.test(value) ? value : null;
+}
+
+function isVirtualFolder(id: string | null) {
+  return id === FAVORITES_ID || id === SHARED_ID || id === ADMIN_ID;
 }
 
 function writeFolderParam(id: string | null, _rootId: string | null, mode: "push" | "replace") {
@@ -49,6 +55,39 @@ function homeItem(): NodeItem {
 function favoritesItem(): NodeItem {
   return {
     id: FAVORITES_ID,
+    parentId: null,
+    kind: "folder",
+    name: "",
+    mime: "inode/directory",
+    size: 0,
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    locked: false,
+    protected: false,
+    access: "read",
+  };
+}
+
+function sharedItem(): NodeItem {
+  return {
+    id: SHARED_ID,
+    parentId: null,
+    kind: "folder",
+    name: "",
+    mime: "inode/directory",
+    size: 0,
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    locked: false,
+    protected: false,
+    access: "read",
+    shared: true,
+  };
+}
+
+function adminItem(): NodeItem {
+  return {
+    id: ADMIN_ID,
     parentId: null,
     kind: "folder",
     name: "",
@@ -107,7 +146,7 @@ export function useDrive() {
   const loadTree = useCallback(async () => {
     const res = await fetch("/api/nodes/tree");
     const data = await res.json();
-    if (!res.ok) return { tree: null as FolderTreeNode | null, shared: [] as FolderTreeNode[], extraRoots: [] as FolderTreeNode[] };
+    if (!res.ok) return { tree: null as FolderTreeNode | null, shared: [] as FolderTreeNode[], extraRoots: [] as FolderTreeNode[], sharedFiles: [] as NodeItem[] };
     const nextTree = isFolderTreeNode(data.tree) ? data.tree : null;
     const shared = Array.isArray(data.shared) ? data.shared.filter(isFolderTreeNode) : [];
     const roots = Array.isArray(data.extraRoots) ? data.extraRoots.filter(isFolderTreeNode) : [];
@@ -117,7 +156,7 @@ export function useDrive() {
     setSharedTrees(shared);
     setSharedFiles(files);
     setRootId(data.rootId);
-    return { tree: nextTree, shared, extraRoots: roots };
+    return { tree: nextTree, shared, extraRoots: roots, sharedFiles: files };
   }, []);
 
   const loadFavorites = useCallback(async () => {
@@ -142,6 +181,32 @@ export function useDrive() {
       setChildren(items);
       setStack([]);
       writeFolderParam(FAVORITES_ID, rootIdRef.current, push ? "push" : "replace");
+      await loadTree();
+      return;
+    }
+    if (id === SHARED_ID) {
+      const nextTree = await loadTree();
+      if (!quiet) setStatus("");
+      const previous = folderIdRef.current;
+      const push = !quiet && !skipPushRef.current && previous !== null && previous !== SHARED_ID;
+      folderIdRef.current = SHARED_ID;
+      setFolder(sharedItem());
+      setFolderId(SHARED_ID);
+      setChildren([...nextTree.shared.map(treeNodeToItem), ...nextTree.sharedFiles]);
+      setStack([]);
+      writeFolderParam(SHARED_ID, rootIdRef.current, push ? "push" : "replace");
+      return;
+    }
+    if (id === ADMIN_ID) {
+      if (!quiet) setStatus("");
+      const previous = folderIdRef.current;
+      const push = !quiet && !skipPushRef.current && previous !== null && previous !== ADMIN_ID;
+      folderIdRef.current = ADMIN_ID;
+      setFolder(adminItem());
+      setFolderId(ADMIN_ID);
+      setChildren([]);
+      setStack([]);
+      writeFolderParam(ADMIN_ID, rootIdRef.current, push ? "push" : "replace");
       await loadTree();
       return;
     }
@@ -253,7 +318,7 @@ export function useDrive() {
   }, [query]);
 
   async function createFolder() {
-    if (!field.trim() || !folderId || folderId === FAVORITES_ID) return;
+    if (!field.trim() || !folderId || isVirtualFolder(folderId)) return;
     const res = await fetch("/api/nodes", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -269,7 +334,7 @@ export function useDrive() {
   }
 
   async function createFile() {
-    if (!folderId || folderId === FAVORITES_ID) return;
+    if (!folderId || isVirtualFolder(folderId)) return;
     let name = field.trim();
     if (!name) return;
     if (!name.includes(".")) name = `${name}.txt`;
@@ -290,7 +355,7 @@ export function useDrive() {
   }
 
   async function uploadFiles(files: FileList | File[] | null) {
-    if (!files || !folderId || folderId === FAVORITES_ID) return;
+    if (!files || !folderId || isVirtualFolder(folderId)) return;
     setBusy(true);
     setStatus("");
     for (const file of Array.from(files)) {
@@ -323,7 +388,7 @@ export function useDrive() {
       await load(node.id);
       return;
     }
-    if (folderId === FAVORITES_ID || node.shared) {
+    if (folderId === FAVORITES_ID || folderId === SHARED_ID || node.shared) {
       if (query) changeQuery("");
     } else if ((node.parentId && node.parentId !== folderId) || (!node.parentId && folderId !== HOME_ID && node.kind === "file")) {
       const parent = node.parentId ?? HOME_ID;
@@ -339,7 +404,7 @@ export function useDrive() {
 
   async function startEdit(node: NodeItem) {
     if (node.access === "read") return;
-    if (folderId === FAVORITES_ID) {
+    if (folderId === FAVORITES_ID || folderId === SHARED_ID) {
       changeQuery("");
       await load(node.parentId ?? HOME_ID);
     } else if (node.parentId && node.parentId !== folderId) {
@@ -490,6 +555,18 @@ export function useDrive() {
     await load(FAVORITES_ID);
   }
 
+  async function openShared() {
+    changeQuery("");
+    setNavOpen(false);
+    await load(SHARED_ID);
+  }
+
+  async function openAdmin() {
+    changeQuery("");
+    setNavOpen(false);
+    await load(ADMIN_ID);
+  }
+
   const favoriteIds = new Set(favorites.map((item) => item.id));
 
   const crumbs = [...stack, folder].filter((item, index, items): item is NodeItem => {
@@ -554,5 +631,7 @@ export function useDrive() {
     toggleFavorite,
     openHome,
     openFavorites,
+    openShared,
+    openAdmin,
   };
 }

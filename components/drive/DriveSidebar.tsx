@@ -1,11 +1,9 @@
 "use client";
 
-import { Home, Star, X } from "lucide-react";
+import { Home, Star, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FolderTree, type FolderTreeAction, type FolderTreeNode } from "@/components/FolderTree";
-import { SharedFileList } from "@/components/drive/SharedFileList";
-import type { NodeItem } from "@/components/drive/types";
 import { UserMenu } from "@/components/UserMenu";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -16,8 +14,6 @@ export function DriveSidebar({
   navOpen,
   tree,
   extraRoots,
-  sharedTrees,
-  sharedFiles,
   favoriteIds,
   folderId,
   expanded,
@@ -27,7 +23,8 @@ export function DriveSidebar({
   onAction,
   onOpenHome,
   onOpenFavorites,
-  onOpenSharedFile,
+  onOpenShared,
+  onOpenAdmin,
 }: {
   username: string;
   isAdmin?: boolean;
@@ -35,8 +32,6 @@ export function DriveSidebar({
   navOpen: boolean;
   tree: FolderTreeNode | null;
   extraRoots: FolderTreeNode[];
-  sharedTrees: FolderTreeNode[];
-  sharedFiles: NodeItem[];
   favoriteIds: Set<string>;
   folderId: string | null;
   expanded: Set<string>;
@@ -46,10 +41,10 @@ export function DriveSidebar({
   onAction: (action: FolderTreeAction, node: FolderTreeNode) => void;
   onOpenHome: () => void;
   onOpenFavorites: () => void;
-  onOpenSharedFile: (node: NodeItem) => void;
+  onOpenShared: () => void;
+  onOpenAdmin?: () => void;
 }) {
   const { t } = useI18n();
-  const hasShared = sharedTrees.length > 0 || sharedFiles.length > 0;
   return (
     <>
       {navOpen ? (
@@ -76,6 +71,16 @@ export function DriveSidebar({
           >
             <Star className={`size-4 shrink-0 ${folderId === "favorites" ? "fill-current text-primary" : "text-primary"}`} />
             <span>{t("favorites")}</span>
+          </button>
+          <button
+            type="button"
+            className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm ${
+              folderId === "shared" ? "bg-accent font-medium" : "hover:bg-muted"
+            }`}
+            onClick={onOpenShared}
+          >
+            <Users className="size-4 shrink-0 text-primary" />
+            <span>{t("sharedWithMe")}</span>
           </button>
           <p className="mt-4 px-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("folders")}</p>
           <button
@@ -109,27 +114,9 @@ export function DriveSidebar({
               favoriteIds={favoriteIds}
             />
           ))}
-          {hasShared ? (
-            <>
-              <p className="mt-4 px-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("sharedWithMe")}</p>
-              {sharedTrees.map((item) => (
-                <FolderTree
-                  key={item.id}
-                  tree={item}
-                  currentId={folderId}
-                  expanded={expanded}
-                  onToggle={onToggle}
-                  onOpen={onOpen}
-                  onAction={onAction}
-                  favoriteIds={favoriteIds}
-                />
-              ))}
-              <SharedFileList items={sharedFiles} onOpen={onOpenSharedFile} />
-            </>
-          ) : null}
         </nav>
         <div className="border-t px-3 py-3">
-          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} variant="sidebar" />
+          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} onAdmin={onOpenAdmin} variant="sidebar" />
         </div>
       </aside>
     </>

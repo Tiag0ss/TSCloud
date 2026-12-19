@@ -2,6 +2,7 @@ import { json } from "@/lib/http";
 import { ancestorLocked, ensureRoot, listAll, nodePath, toPublic } from "@/lib/nodes";
 import { requireUser } from "@/lib/guard";
 import { collectGrantedNodes, listGrantedFiles, listGrantedTrees, resolveAccess } from "@/lib/grants";
+import { findUserById } from "@/lib/users";
 
 export async function GET(request: Request) {
   const auth = await requireUser(request);
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
     nodes.push(item.node);
   }
   const seen = new Set<string>();
+  const owners = new Map<string, string>();
   const results = [];
   for (const node of nodes) {
     if (seen.has(node.id)) continue;
@@ -28,11 +30,17 @@ export async function GET(request: Request) {
     if (lockedFolder && lockedFolder.id !== node.id) continue;
     if (!node.name.toLocaleLowerCase("pt-PT").includes(localeNeedle)) continue;
     const access = (await resolveAccess(auth.user.id, node)) ?? "read";
+    let ownerName = owners.get(node.ownerId);
+    if (!ownerName) {
+      ownerName = node.ownerId === auth.user.id ? auth.user.username : ((await findUserById(node.ownerId))?.username ?? "");
+      owners.set(node.ownerId, ownerName);
+    }
     results.push({
       ...toPublic(node, Boolean(lockedFolder && lockedFolder.id === node.id)),
       path: await nodePath(node),
       access,
       shared: access !== "owner",
+      ownerName: ownerName || null,
     });
   }
   results.sort((a, b) => {

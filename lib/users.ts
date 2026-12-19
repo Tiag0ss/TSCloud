@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2";
 import { execute, query } from "./db";
+import { looksLikeEmail, normalizeEmail } from "./identity";
 import { migrate } from "./schema";
 
 export type UserRole = "user" | "admin";
@@ -7,6 +8,7 @@ export type UserRole = "user" | "admin";
 export type UserRecord = {
   id: string;
   username: string;
+  email: string | null;
   passwordHash: string;
   role: UserRole;
   disabled: boolean;
@@ -15,6 +17,7 @@ export type UserRecord = {
 export type AdminUser = {
   id: string;
   username: string;
+  email: string | null;
   role: UserRole;
   disabled: boolean;
   createdAt: string;
@@ -23,10 +26,13 @@ export type AdminUser = {
   folders: number;
 };
 
+const USER_COLUMNS = "id, username, email, password_hash, role, disabled";
+
 function mapUser(row: RowDataPacket): UserRecord {
   return {
     id: row.id as string,
     username: row.username as string,
+    email: typeof row.email === "string" && row.email ? row.email : null,
     passwordHash: row.password_hash as string,
     role: row.role === "admin" ? "admin" : "user",
     disabled: Boolean(row.disabled),
@@ -35,20 +41,30 @@ function mapUser(row: RowDataPacket): UserRecord {
 
 export async function findUserByUsername(username: string) {
   await migrate();
-  const rows = await query<RowDataPacket[]>(
-    "SELECT id, username, password_hash, role, disabled FROM users WHERE username = ?",
-    [username],
-  );
+  const rows = await query<RowDataPacket[]>(`SELECT ${USER_COLUMNS} FROM users WHERE username = ?`, [username]);
   if (!rows[0]) return null;
   return mapUser(rows[0]);
 }
 
+export async function findUserByEmail(email: string) {
+  await migrate();
+  const rows = await query<RowDataPacket[]>(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`, [email]);
+  if (!rows[0]) return null;
+  return mapUser(rows[0]);
+}
+
+export async function findUserByLogin(identifier: string) {
+  const trimmed = identifier.trim();
+  if (looksLikeEmail(trimmed)) {
+    const email = normalizeEmail(trimmed);
+    return email ? findUserByEmail(email) : null;
+  }
+  return findUserByUsername(trimmed);
+}
+
 export async function findUserById(id: string) {
   await migrate();
-  const rows = await query<RowDataPacket[]>(
-    "SELECT id, username, password_hash, role, disabled FROM users WHERE id = ?",
-    [id],
-  );
+  const rows = await query<RowDataPacket[]>(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, [id]);
   if (!rows[0]) return null;
   return mapUser(rows[0]);
 }
@@ -56,6 +72,14 @@ export async function findUserById(id: string) {
 export async function usernameTaken(username: string) {
   await migrate();
   const rows = await query<RowDataPacket[]>("SELECT id FROM users WHERE username = ?", [username]);
+  return Boolean(rows[0]);
+}
+
+export async function emailTaken(email: string, exceptId?: string) {
+  await migrate();
+  const rows = exceptId
+    ? await query<RowDataPacket[]>("SELECT id FROM users WHERE email = ? AND id <> ?", [email, exceptId])
+    : await query<RowDataPacket[]>("SELECT id FROM users WHERE email = ?", [email]);
   return Boolean(rows[0]);
 }
 
@@ -71,14 +95,18 @@ export async function countAdmins() {
   return Number(rows[0]?.n ?? 0);
 }
 
-export async function insertUser(id: string, username: string, passwordHash: string, role: UserRole = "user") {
+export async function insertUser(
+  id: string,
+  username: string,
+  email: string,
+  passwordHash: string,
+  role: UserRole = "user",
+) {
   await migrate();
-  await execute("INSERT INTO users (id, username, password_hash, role, disabled, created_at) VALUES (?, ?, ?, ?, 0, NOW())", [
-    id,
-    username,
-    passwordHash,
-    role,
-  ]);
+  await execute(
+    "INSERT INTO users (id, username, email, password_hash, role, disabled, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())",
+    [id, username, email, passwordHash, role],
+  );
 }
 
 export async function listShareableUsernames(exceptId: string) {
@@ -93,18 +121,19 @@ export async function listShareableUsernames(exceptId: string) {
 export async function listAdminUsers() {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    `SELECT u.id, u.username, u.role, u.disabled, u.created_at,
+    `SELECT u.id, u.username, u.email, u.role, u.disabled, u.created_at,
             COALESCE(SUM(CASE WHEN n.kind = 'file' THEN n.size ELSE 0 END), 0) AS bytes,
             COALESCE(SUM(CASE WHEN n.kind = 'file' THEN 1 ELSE 0 END), 0) AS files,
             COALESCE(SUM(CASE WHEN n.kind = 'folder' AND n.parent_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS folders
      FROM users u
      LEFT JOIN nodes n ON n.owner_id = u.id
-     GROUP BY u.id, u.username, u.role, u.disabled, u.created_at
+     GROUP BY u.id, u.username, u.email, u.role, u.disabled, u.created_at
      ORDER BY u.created_at ASC, u.username ASC`,
   );
   return rows.map((row) => ({
     id: row.id as string,
     username: row.username as string,
+    email: typeof row.email === "string" && row.email ? row.email : null,
     role: row.role === "admin" ? "admin" : "user",
     disabled: Boolean(row.disabled),
     createdAt: new Date(row.created_at).toISOString(),
@@ -112,23 +141,6 @@ export async function listAdminUsers() {
     files: Number(row.files),
     folders: Number(row.folders),
   })) satisfies AdminUser[];
-}
-
-export async function adminOverview() {
-  await migrate();
-  const users = await query<RowDataPacket[]>(
-    "SELECT COUNT(*) AS users, SUM(disabled = 1) AS disabled, SUM(role = 'admin') AS admins FROM users",
-  );
-  const storage = await query<RowDataPacket[]>(
-    "SELECT COALESCE(SUM(CASE WHEN kind = 'file' THEN size ELSE 0 END), 0) AS bytes, SUM(kind = 'file') AS files FROM nodes",
-  );
-  return {
-    users: Number(users[0]?.users ?? 0),
-    disabled: Number(users[0]?.disabled ?? 0),
-    admins: Number(users[0]?.admins ?? 0),
-    bytes: Number(storage[0]?.bytes ?? 0),
-    files: Number(storage[0]?.files ?? 0),
-  };
 }
 
 export async function setUserDisabled(id: string, disabled: boolean) {
@@ -142,6 +154,18 @@ export async function setUserRole(id: string, role: UserRole) {
   await execute("UPDATE users SET role = ? WHERE id = ?", [role, id]);
 }
 
+export async function setUserEmail(id: string, email: string) {
+  await migrate();
+  await execute("UPDATE users SET email = ? WHERE id = ?", [email, id]);
+}
+
+export async function setUserPassword(id: string, passwordHash: string) {
+  await migrate();
+  await execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, id]);
+  await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+  await execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
+}
+
 export async function deleteUserRow(id: string) {
   await migrate();
   await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
@@ -150,5 +174,6 @@ export async function deleteUserRow(id: string) {
   await execute("DELETE FROM changes WHERE owner_id = ?", [id]);
   await execute("DELETE FROM share_links WHERE owner_id = ?", [id]);
   await execute("DELETE FROM node_grants WHERE owner_id = ? OR grantee_id = ?", [id, id]);
+  await execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
   await execute("DELETE FROM users WHERE id = ?", [id]);
 }

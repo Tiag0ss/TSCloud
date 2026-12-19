@@ -23,11 +23,13 @@ export function UserMenu({
   username,
   isAdmin = false,
   onLogout,
+  onAdmin,
   variant = "compact",
 }: {
   username?: string;
   isAdmin?: boolean;
   onLogout?: () => void;
+  onAdmin?: () => void;
   variant?: "compact" | "sidebar";
 }) {
   const { t, locale } = useI18n();
@@ -94,7 +96,7 @@ export function UserMenu({
                 {t("downloads")}
               </DropdownMenuItem>
               {isAdmin ? (
-                <DropdownMenuItem onClick={() => router.push("/admin")}>
+                <DropdownMenuItem onClick={() => (onAdmin ? onAdmin() : router.push("/?folder=admin"))}>
                   <Shield />
                   {t("admin")}
                 </DropdownMenuItem>

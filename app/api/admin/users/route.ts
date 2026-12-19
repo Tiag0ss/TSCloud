@@ -4,7 +4,8 @@ import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { ensureRoot } from "@/lib/nodes";
 import { hashPassword } from "@/lib/password";
-import { insertUser, listAdminUsers, usernameTaken } from "@/lib/users";
+import { isUsername, normalizeEmail } from "@/lib/identity";
+import { emailTaken, insertUser, listAdminUsers, usernameTaken } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
 export async function GET(request: Request) {
@@ -21,14 +22,16 @@ export async function POST(request: Request) {
   const body = await readJsonObject(request);
   if (!body) return json({ error: "invalid" }, 400);
   const username = readString(body.username)?.trim() ?? "";
+  const email = normalizeEmail(readString(body.email) ?? "");
   const password = readString(body.password) ?? "";
   const role = readString(body.role) === "admin" ? "admin" : "user";
-  if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username) || password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
+  if (!isUsername(username) || !email || password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
     return json({ error: "invalid" }, 400);
   }
   if (await usernameTaken(username)) return json({ error: "taken" }, 409);
+  if (await emailTaken(email)) return json({ error: "email_taken" }, 409);
   const id = randomUUID();
-  await insertUser(id, username, await hashPassword(password), role);
+  await insertUser(id, username, email, await hashPassword(password), role);
   await ensureRoot(id);
-  return json({ user: { id, username, role } });
+  return json({ user: { id, username, email, role } });
 }

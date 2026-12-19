@@ -6,11 +6,12 @@ The interface is available in Portuguese, English, Spanish, and French, with the
 
 ## What it includes
 
-- Local accounts, folders, and files
+- Local accounts with email, folders, and files
+- Sign in with username or email, and recover a password by email when SMTP is configured
 - Password-protected folders
 - Link sharing, with read or edit access and an optional password
 - Folder sharing with other accounts on this server, with read or edit access
-- Administration page for accounts, storage, and access
+- Administration area for accounts, storage, SMTP, and history retention
 - Text, Markdown, and CSV editing in the browser
 - DOCX, XLSX, and PPTX editing with ONLYOFFICE
 - Sync client for Windows and Linux

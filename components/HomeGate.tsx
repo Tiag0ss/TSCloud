@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { AuthScreen } from "@/components/AuthScreen";
 import { DriveApp } from "@/components/DriveApp";
+import { EmailRequired } from "@/components/EmailRequired";
 import { useI18n } from "@/lib/i18n/provider";
 
-type SessionUser = { username: string; role: "user" | "admin" };
+type SessionUser = { username: string; role: "user" | "admin"; email: string | null };
 
 export function HomeGate() {
   const { t } = useI18n();
@@ -16,7 +17,15 @@ export function HomeGate() {
     fetch("/api/auth")
       .then((res) => res.json())
       .then((data) => {
-        setUser(data.user ? { username: data.user.username, role: data.user.role === "admin" ? "admin" : "user" } : null);
+        setUser(
+          data.user
+            ? {
+                username: data.user.username,
+                role: data.user.role === "admin" ? "admin" : "user",
+                email: typeof data.user.email === "string" ? data.user.email : null,
+              }
+            : null,
+        );
         setReady(true);
       })
       .catch(() => setReady(true));
@@ -24,7 +33,10 @@ export function HomeGate() {
 
   if (!ready) return <p className="flex min-h-full items-center justify-center text-muted-foreground">{t("loading")}</p>;
   if (!user) {
-    return <AuthScreen onReady={(username, role) => setUser({ username, role })} />;
+    return <AuthScreen onReady={(username, role, email) => setUser({ username, role, email })} />;
+  }
+  if (!user.email) {
+    return <EmailRequired onSaved={(email) => setUser({ ...user, email })} />;
   }
   return (
     <DriveApp
