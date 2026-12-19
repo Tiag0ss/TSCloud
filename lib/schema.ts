@@ -184,6 +184,44 @@ async function runMigrate() {
       INDEX (user_id)
     )
   `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS oauth_clients (
+      id CHAR(36) PRIMARY KEY,
+      user_id CHAR(36) NOT NULL,
+      name VARCHAR(120) NOT NULL,
+      secret_hash CHAR(64) NOT NULL,
+      redirect_uris TEXT NOT NULL,
+      created_at DATETIME NOT NULL,
+      INDEX (user_id)
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS oauth_codes (
+      code_hash CHAR(64) PRIMARY KEY,
+      client_id CHAR(36) NOT NULL,
+      user_id CHAR(36) NOT NULL,
+      redirect_uri VARCHAR(500) NOT NULL,
+      scope VARCHAR(120) NOT NULL,
+      code_challenge VARCHAR(128) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      INDEX (client_id),
+      INDEX (user_id)
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS oauth_tokens (
+      id CHAR(36) PRIMARY KEY,
+      client_id CHAR(36) NOT NULL,
+      user_id CHAR(36) NOT NULL,
+      access_hash CHAR(64) NOT NULL UNIQUE,
+      refresh_hash CHAR(64) NOT NULL UNIQUE,
+      scope VARCHAR(120) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      refresh_expires_at DATETIME NOT NULL,
+      INDEX (user_id),
+      INDEX (client_id)
+    )
+  `);
   await execute(
     "INSERT IGNORE INTO app_settings (name, value) VALUES (?, ?)",
     ["history_content_days", "30"],

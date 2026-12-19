@@ -1,12 +1,23 @@
+import { corsJson } from "./cors";
 import { json } from "./http";
 import { isGrantRoot, resolveAccess, type NodeAccess } from "./grants";
 import { ancestorLocked, getNode, type NodeRow } from "./nodes";
+import { hasScope, userFromAccessToken, type OauthScope } from "./oauth";
 import { currentUser, type AuthUser } from "./session";
 import { findUserById } from "./users";
 
 export async function requireUser(request: Request) {
   const user = await currentUser(request);
   if (!user) return { error: json({ error: "unauthorized" }, 401) };
+  return { user };
+}
+
+export async function requireOauth(request: Request, scope: OauthScope) {
+  const header = request.headers.get("authorization");
+  const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  const user = await userFromAccessToken(token);
+  if (!user) return { error: corsJson({ error: "unauthorized" }, 401) };
+  if (!hasScope(user.scope, scope)) return { error: corsJson({ error: "forbidden" }, 403) };
   return { user };
 }
 

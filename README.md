@@ -12,6 +12,7 @@ The interface is available in Portuguese, English, Spanish, and French, with the
 - Link sharing, with read or edit access and an optional password
 - Folder sharing with other accounts on this server, with read or edit access
 - Administration area for accounts, storage, SMTP, and history retention
+- Public API documented with Swagger, using OAuth2 to list, download, and upload files
 - Text, Markdown, and CSV editing in the browser
 - DOCX, XLSX, and PPTX editing with ONLYOFFICE
 - Sync client for Windows and Linux
@@ -32,6 +33,8 @@ docker compose up --build
 Open `http://127.0.0.1:43127` and create the first account.
 
 ONLYOFFICE is at `http://127.0.0.1:8088`. On first start the container may take a few minutes to become ready.
+
+API documentation is at `http://127.0.0.1:43127/docs`. Create an OAuth2 client at `http://127.0.0.1:43127/developers`. The public file API lives under `/api/v1` and expects a Bearer access token.
 
 ## Run without Docker
 

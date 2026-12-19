@@ -1,6 +1,7 @@
 import type { RowDataPacket } from "mysql2";
 import { execute, query } from "./db";
 import { looksLikeEmail, normalizeEmail } from "./identity";
+import { deleteOauthForUser } from "./oauth";
 import { migrate } from "./schema";
 
 export type UserRole = "user" | "admin";
@@ -175,5 +176,6 @@ export async function deleteUserRow(id: string) {
   await execute("DELETE FROM share_links WHERE owner_id = ?", [id]);
   await execute("DELETE FROM node_grants WHERE owner_id = ? OR grantee_id = ?", [id, id]);
   await execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
+  await deleteOauthForUser(id);
   await execute("DELETE FROM users WHERE id = ?", [id]);
 }

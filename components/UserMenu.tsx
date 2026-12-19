@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, MonitorSmartphone, ScrollText, Shield } from "lucide-react";
+import { BookOpen, ChevronsUpDown, LogOut, MonitorSmartphone, ScrollText, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -94,6 +94,10 @@ export function UserMenu({
               <DropdownMenuItem onClick={() => setSyncOpen(true)}>
                 <MonitorSmartphone />
                 {t("downloads")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => router.push("/developers")}>
+                <BookOpen />
+                {t("developers")}
               </DropdownMenuItem>
               {isAdmin ? (
                 <DropdownMenuItem onClick={() => (onAdmin ? onAdmin() : router.push("/?folder=admin"))}>
