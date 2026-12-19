@@ -8,7 +8,7 @@ import { newToken, currentUser } from "@/lib/session";
 import { sha256Hex } from "@/lib/crypto";
 import { insertDevice, updateDeviceCursor } from "@/lib/devices";
 import { findUserByLogin } from "@/lib/users";
-import { listSyncNodes, visibleSyncChanges } from "@/lib/sync";
+import { listSkippedFolders, listSyncNodes, visibleSyncChanges } from "@/lib/sync";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
 export async function POST(request: Request) {
@@ -48,12 +48,14 @@ export async function GET(request: Request) {
   if (!user) return json({ error: "unauthorized" }, 401);
   const url = new URL(request.url);
   const since = Number(url.searchParams.get("since") || "0");
-  const nodes = await listSyncNodes(user.id, user.sessionId);
-  const { cursor, changes } = await visibleSyncChanges(user.id, user.sessionId, Number.isFinite(since) ? since : 0);
+  const root = await ensureRoot(user.id);
+  const nodes = await listSyncNodes(user.id);
+  const skipped = await listSkippedFolders(user.id);
+  const { cursor, changes } = await visibleSyncChanges(user.id, Number.isFinite(since) ? since : 0);
   if (url.searchParams.get("ack") === "1") {
     await updateDeviceCursor(user.sessionId, cursor);
   }
-  return json({ cursor, changes, nodes });
+  return json({ cursor, changes, nodes, skipped, rootId: root.id });
 }
 
 export async function PATCH(request: Request) {

@@ -6,5 +6,5 @@ node_modules
 !.env.example
 data
 keys
-desktop/target
+desktop
 npm-debug.log*

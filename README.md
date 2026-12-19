@@ -63,13 +63,23 @@ If ONLYOFFICE runs in Docker and the app runs on the host, use `APP_INTERNAL_URL
 
 ## Sync
 
-The client uses Node.js and works on Windows and Linux:
+The desktop client is an AppImage on Linux and an installer on Windows. It can keep several accounts, each in its own folder. The default mode mounts a virtual drive, similar to SeaDrive: files appear in the file manager and are downloaded when opened. A plain synced folder is also available. Password-protected folders are skipped in this version.
+
+Build the Linux AppImage on a Linux machine with libfuse development files:
 
 ```bash
-node desktop/client.mjs
+cd desktop
+npm install
+npm run dist:linux
 ```
 
-Enter the server address, the account, and the local folder. The client syncs again every few seconds. If the same file changed on the server and on the computer, both versions are kept.
+The AppImage is written to `desktop/dist/TSCloud-x86_64.AppImage`. For the Windows installer, place the WinFsp helper at `desktop/native/tscloud-drive.exe` and the WinFsp MSI at `desktop/build/winfsp.msi`, then run `npm run dist:win`. The Windows setup installs WinFsp when it is missing, so the virtual drive can mount. To try the client without packaging:
+
+```bash
+cd desktop
+npm install
+npm start
+```
 
 ## Backup
 

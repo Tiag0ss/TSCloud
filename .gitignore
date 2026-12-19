@@ -37,6 +37,15 @@ yarn-error.log*
 /data/
 /keys/
 
+# desktop client builds
+/desktop/node_modules/
+/desktop/dist/
+/desktop/native/tscloud-drive
+/desktop/native/tscloud-drive.exe
+/desktop/build/winfsp.msi
+/public/downloads/*.AppImage
+/public/downloads/*.exe
+
 # vercel
 .vercel
 
