@@ -32,6 +32,9 @@ export function FolderTreeActions({
       <Item onClick={() => onAction("favorite", node)}>
         {starred ? t("removeFavorite") : t("addFavorite")}
       </Item>
+      {node.locked ? null : (
+        <Item onClick={() => onAction("download", node)}>{t("download")}</Item>
+      )}
       {isRoot || !canMutate ? null : (
         <Item onClick={() => onAction("style", node)}>{t("customizeFolder")}</Item>
       )}

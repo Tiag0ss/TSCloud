@@ -11,7 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ActivityPanel } from "@/components/ActivityPanel";
 import { SyncAppsPanel } from "@/components/SyncAppsPanel";
 import { UserAvatar } from "@/components/UserAvatar";
 import { UserMenuAppearance } from "@/components/UserMenuAppearance";
@@ -24,12 +23,16 @@ export function UserMenu({
   isAdmin = false,
   onLogout,
   onAdmin,
+  onActivity,
+  onDevelopers,
   variant = "compact",
 }: {
   username?: string;
   isAdmin?: boolean;
   onLogout?: () => void;
   onAdmin?: () => void;
+  onActivity?: () => void;
+  onDevelopers?: () => void;
   variant?: "compact" | "sidebar";
 }) {
   const { t, locale } = useI18n();
@@ -37,7 +40,6 @@ export function UserMenu({
   const [mode, setMode] = useState<ThemeMode>(() => (typeof window === "undefined" ? "system" : getStoredThemeMode()));
   const [palette, setPalette] = useState<ThemePalette>(() => (typeof window === "undefined" ? "synapse" : getStoredThemePalette()));
   const [syncOpen, setSyncOpen] = useState(false);
-  const [activityOpen, setActivityOpen] = useState(false);
   const label = username || t("account");
 
   return (
@@ -87,7 +89,7 @@ export function UserMenu({
           <DropdownMenuSeparator />
           {username ? (
             <>
-              <DropdownMenuItem onClick={() => setActivityOpen(true)}>
+              <DropdownMenuItem onClick={() => (onActivity ? onActivity() : router.push("/?folder=activity"))}>
                 <ScrollText />
                 {t("activity")}
               </DropdownMenuItem>
@@ -95,7 +97,7 @@ export function UserMenu({
                 <MonitorSmartphone />
                 {t("downloads")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push("/developers")}>
+              <DropdownMenuItem onClick={() => (onDevelopers ? onDevelopers() : router.push("/?folder=developers"))}>
                 <BookOpen />
                 {t("developers")}
               </DropdownMenuItem>
@@ -126,15 +128,6 @@ export function UserMenu({
             <DialogTitle>{t("clientsTitle")}</DialogTitle>
           </DialogHeader>
           <SyncAppsPanel />
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("activity")}</DialogTitle>
-          </DialogHeader>
-          {activityOpen ? <ActivityPanel /> : null}
         </DialogContent>
       </Dialog>
     </>

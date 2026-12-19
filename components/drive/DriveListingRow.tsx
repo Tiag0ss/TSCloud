@@ -27,23 +27,29 @@ export function DriveListingRow({
   username,
   searchingAll,
   favorite,
+  selected,
+  onToggle,
   onOpen,
   onEdit,
   onHistory,
   onDialog,
   onField,
   onFavorite,
+  onDownload,
 }: {
   node: NodeItem;
   username: string;
   searchingAll: boolean;
   favorite: boolean;
+  selected: boolean;
+  onToggle: (node: NodeItem) => void;
   onOpen: (node: NodeItem) => void;
   onEdit: (node: NodeItem) => void;
   onHistory: (node: NodeItem) => void;
   onDialog: (dialog: DriveDialog) => void;
   onField: (value: string) => void;
   onFavorite: (node: NodeItem) => void;
+  onDownload: (node: NodeItem) => void;
 }) {
   const { t, locale } = useI18n();
   const label = node.root || (!node.parentId && !node.name) ? t("root") : node.name;
@@ -56,6 +62,7 @@ export function DriveListingRow({
     onDialog,
     onField,
     onFavorite,
+    onDownload,
   };
 
   return (
@@ -64,6 +71,16 @@ export function DriveListingRow({
         render={<tr className="border-b last:border-0 hover:bg-muted/60" />}
         onContextMenu={(event) => event.stopPropagation()}
       >
+        <td className="w-10 px-2 py-2.5">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={selected}
+            aria-label={t("selectItem")}
+            onClick={(event) => event.stopPropagation()}
+            onChange={() => onToggle(node)}
+          />
+        </td>
         <td className="w-10 px-2 py-2.5">
           <FavoriteStar active={favorite} onToggle={() => onFavorite(node)} />
         </td>

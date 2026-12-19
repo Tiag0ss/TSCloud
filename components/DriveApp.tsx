@@ -1,15 +1,19 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { AdminPanel } from "@/app/admin/_components/AdminPanel";
+import { DeveloperApps } from "@/app/developers/_components/DeveloperApps";
+import { ActivityPanel } from "@/components/ActivityPanel";
 import { FilePreview } from "@/components/FilePreview";
 import { DriveDialogs } from "@/components/drive/DriveDialogs";
 import { DriveHeader } from "@/components/drive/DriveHeader";
 import { DriveListing } from "@/components/drive/DriveListing";
 import { DriveSidebar } from "@/components/drive/DriveSidebar";
+import { downloadNodes } from "@/components/drive/download";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { TextEditorOverlay } from "@/components/drive/TextEditorOverlay";
 import { useDrive } from "@/hooks/useDrive";
+import { useI18n } from "@/lib/i18n/provider";
 
 export function DriveApp({
   username,
@@ -21,8 +25,48 @@ export function DriveApp({
   onLogout: () => void;
 }) {
   const drive = useDrive();
+  const { t } = useI18n();
   const adminView = isAdmin && drive.folderId === "admin";
+  const activityView = drive.folderId === "activity";
+  const developersView = drive.folderId === "developers";
+  const panelView = adminView || activityView || developersView;
   const openHome = drive.openHome;
+  const selectionKey = `${drive.folderId ?? ""}:${drive.query}`;
+  const [selection, setSelection] = useState<{ key: string; ids: Set<string> }>({ key: selectionKey, ids: new Set() });
+  const selectedIds = selection.key === selectionKey ? selection.ids : new Set<string>();
+  const readOnly = drive.folder?.access === "read" || drive.folderId === "favorites" || drive.folderId === "shared";
+  const canDownloadFolder = Boolean(
+    drive.folder &&
+    !drive.folder.home &&
+    drive.folderId !== "home" &&
+    drive.folderId !== "favorites" &&
+    drive.folderId !== "shared" &&
+    !drive.folder.locked,
+  );
+
+  function toggleSelected(node: { id: string }) {
+    setSelection((current) => {
+      const next = current.key === selectionKey ? new Set(current.ids) : new Set<string>();
+      if (next.has(node.id)) next.delete(node.id);
+      else next.add(node.id);
+      return { key: selectionKey, ids: next };
+    });
+  }
+
+  function toggleAllSelected() {
+    setSelection((current) => {
+      const selected = current.key === selectionKey ? current.ids : new Set<string>();
+      if (drive.visible.length > 0 && drive.visible.every((node) => selected.has(node.id))) {
+        return { key: selectionKey, ids: new Set() };
+      }
+      return { key: selectionKey, ids: new Set(drive.visible.map((node) => node.id)) };
+    });
+  }
+
+  async function downloadCurrent(nodes: { id: string; kind: "folder" | "file" }[]) {
+    const ok = await downloadNodes(nodes);
+    if (!ok) drive.setStatus(t("error"));
+  }
 
   useEffect(() => {
     if (drive.folderId === "admin" && !isAdmin) void openHome();
@@ -30,17 +74,17 @@ export function DriveApp({
 
   return (
     <div
-      className="flex min-h-screen bg-background"
+      className={`flex bg-background ${activityView ? "h-dvh overflow-hidden" : "min-h-screen"}`}
       onDragOver={(event) => {
         event.preventDefault();
-        if (adminView || drive.folder?.home || drive.folderId === "home") return;
+        if (panelView || drive.folder?.home || drive.folderId === "home") return;
         drive.setDragging(true);
       }}
       onDragLeave={() => drive.setDragging(false)}
       onDrop={(event) => {
         event.preventDefault();
         drive.setDragging(false);
-        if (adminView || drive.folder?.access === "read" || drive.folder?.home || drive.folderId === "home") return;
+        if (panelView || drive.folder?.access === "read" || drive.folder?.home || drive.folderId === "home") return;
         void drive.uploadFiles(event.dataTransfer.files);
       }}
     >
@@ -65,31 +109,43 @@ export function DriveApp({
         onOpenFavorites={() => void drive.openFavorites()}
         onOpenShared={() => void drive.openShared()}
         onOpenAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
+        onOpenActivity={() => void drive.openActivity()}
+        onOpenDevelopers={() => void drive.openDevelopers()}
       />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <DriveHeader
           username={username}
           isAdmin={isAdmin}
           onLogout={onLogout}
           onAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
+          onActivity={() => void drive.openActivity()}
+          onDevelopers={() => void drive.openDevelopers()}
           crumbs={drive.crumbs}
           query={drive.query}
           onQuery={drive.setQuery}
           onOpenNav={() => drive.setNavOpen(true)}
           onGoTo={(index) => void drive.goTo(index)}
-          hideSearch={adminView}
+          hideSearch={panelView}
         />
         {adminView ? (
           <AdminPanel username={username} />
+        ) : activityView ? (
+          <ActivityPanel />
+        ) : developersView ? (
+          <DeveloperApps />
         ) : (
           <>
             <DriveToolbar
               busy={drive.busy}
-              readOnly={drive.folder?.access === "read" || drive.folderId === "favorites" || drive.folderId === "shared"}
+              readOnly={readOnly}
               foldersOnly={Boolean(drive.folder?.home || drive.folderId === "home")}
+              selectedCount={selectedIds.size}
+              canDownloadFolder={canDownloadFolder}
               onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
               onNewFile={(ext) => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file", ext }); }}
               onUpload={(files) => void drive.uploadFiles(files)}
+              onDownloadFolder={() => drive.folder && void downloadCurrent([drive.folder])}
+              onDownloadSelected={() => void downloadCurrent(drive.visible.filter((node) => selectedIds.has(node.id)))}
             />
             {drive.status ? <p className="px-4 pb-2 text-sm text-destructive md:px-6">{drive.status}</p> : null}
             <DriveListing
@@ -107,7 +163,11 @@ export function DriveApp({
               onDialog={drive.setDialog}
               onField={drive.setField}
               favoriteIds={drive.favoriteIds}
+              selectedIds={selectedIds}
               onFavorite={(node) => void drive.toggleFavorite(node)}
+              onDownload={(node) => void downloadCurrent([node])}
+              onToggle={toggleSelected}
+              onToggleAll={toggleAllSelected}
               onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
               onNewFile={(ext) => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file", ext }); }}
             />

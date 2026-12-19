@@ -60,23 +60,29 @@ export function ActivityPanel() {
     };
   }, []);
 
-  if (!items) return <p className="text-sm text-muted-foreground">{t("loading")}</p>;
-  if (error) return <p className="text-sm text-destructive">{t("error")}</p>;
-  if (items.length === 0) return <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p>;
-
   return (
-    <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-      {items.map((item) => (
-        <li key={item.id} className="rounded-xl border px-3 py-2">
-          <p className="text-sm">
-            <span className="text-muted-foreground">{t(ACTION_KEYS[item.action] ?? "activity")}</span>{" "}
-            <span className="font-medium">{item.name}</span>
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {item.path || t("root")} · {formatWhen(item.createdAt, locale)}
-          </p>
-        </li>
-      ))}
-    </ul>
+    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4 md:px-6">
+      <div>
+        <h1 className="text-lg font-semibold">{t("activity")}</h1>
+      </div>
+      {!items ? <p className="text-sm text-muted-foreground">{t("loading")}</p> : null}
+      {error ? <p className="text-sm text-destructive">{t("error")}</p> : null}
+      {items && !error && items.length === 0 ? <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p> : null}
+      {items && !error && items.length > 0 ? (
+        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+          {items.map((item) => (
+            <li key={item.id} className="rounded-xl border px-3 py-2">
+              <p className="text-sm">
+                <span className="text-muted-foreground">{t(ACTION_KEYS[item.action] ?? "activity")}</span>{" "}
+                <span className="font-medium">{item.name}</span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {item.path || t("root")} · {formatWhen(item.createdAt, locale)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </main>
   );
 }

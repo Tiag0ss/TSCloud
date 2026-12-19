@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AuthScreen } from "@/components/AuthScreen";
-import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +13,6 @@ type CreatedClient = ClientRow & { secret: string };
 export function DeveloperApps() {
   const { t } = useI18n();
   const [ready, setReady] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
   const [clients, setClients] = useState<ClientRow[]>([]);
   const [name, setName] = useState("");
   const [redirect, setRedirect] = useState("");
@@ -24,14 +21,6 @@ export function DeveloperApps() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const auth = await fetch("/api/auth").then((res) => res.json());
-    if (!auth.user) {
-      setSignedIn(false);
-      setReady(true);
-      return;
-    }
-    setSignedIn(true);
-    setRedirect((current) => current || `${window.location.origin}/swagger/oauth2-redirect.html`);
     const res = await fetch("/api/oauth/clients");
     const data = await res.json();
     setClients(Array.isArray(data.clients) ? data.clients : []);
@@ -41,18 +30,10 @@ export function DeveloperApps() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const auth = await fetch("/api/auth").then((res) => res.json());
-      if (cancelled) return;
-      if (!auth.user) {
-        setSignedIn(false);
-        setReady(true);
-        return;
-      }
-      setSignedIn(true);
-      setRedirect((current) => current || `${window.location.origin}/swagger/oauth2-redirect.html`);
       const res = await fetch("/api/oauth/clients");
       const data = await res.json();
       if (cancelled) return;
+      setRedirect((current) => current || `${window.location.origin}/swagger/oauth2-redirect.html`);
       setClients(Array.isArray(data.clients) ? data.clients : []);
       setReady(true);
     })();
@@ -61,21 +42,16 @@ export function DeveloperApps() {
     };
   }, []);
 
-  if (!ready) return <p className="flex min-h-screen items-center justify-center text-muted-foreground">{t("loading")}</p>;
-  if (!signedIn) return <AuthScreen onReady={() => void load()} />;
+  if (!ready) return <p className="px-4 py-8 text-muted-foreground md:px-6">{t("loading")}</p>;
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 px-4 py-8">
-      <div className="flex items-center justify-between gap-3">
+    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 md:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <BrandLogo size={28} />
-          <h1 className="mt-2 text-lg font-semibold">{t("developers")}</h1>
+          <h1 className="text-lg font-semibold">{t("developers")}</h1>
           <p className="text-sm text-muted-foreground">{t("developersLead")}</p>
         </div>
-        <div className="flex gap-2">
-          <Link href="/docs" className="inline-flex h-8 items-center rounded-lg border px-2.5 text-sm">{t("apiDocs")}</Link>
-          <Link href="/" className="inline-flex h-8 items-center rounded-lg border px-2.5 text-sm">{t("root")}</Link>
-        </div>
+        <Link href="/docs" className="inline-flex h-8 items-center rounded-lg border px-2.5 text-sm">{t("apiDocs")}</Link>
       </div>
       <form
         className="flex flex-col gap-3 rounded-2xl border bg-card p-4"
@@ -146,6 +122,6 @@ export function DeveloperApps() {
           ))}
         </ul>
       </section>
-    </div>
+    </main>
   );
 }

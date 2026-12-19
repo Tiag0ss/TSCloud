@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findAnyFolderPath, isFolderTreeNode, type FolderTreeAction, type FolderTreeNode } from "@/components/FolderTree";
 import { treeNodeToItem } from "@/components/drive/format";
+import { downloadArchive } from "@/components/drive/download";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import { useFolderLock } from "@/hooks/useFolderLock";
 import { useI18n } from "@/lib/i18n/provider";
@@ -13,16 +14,22 @@ const HOME_ID = "home";
 const FAVORITES_ID = "favorites";
 const SHARED_ID = "shared";
 const ADMIN_ID = "admin";
+const ACTIVITY_ID = "activity";
+const DEVELOPERS_ID = "developers";
 const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isPanelFolder(id: string | null) {
+  return id === ADMIN_ID || id === ACTIVITY_ID || id === DEVELOPERS_ID;
+}
 
 function readFolderParam() {
   const value = new URLSearchParams(window.location.search).get(FOLDER_PARAM);
-  if (value === HOME_ID || value === FAVORITES_ID || value === SHARED_ID || value === ADMIN_ID) return value;
+  if (value === HOME_ID || value === FAVORITES_ID || value === SHARED_ID || isPanelFolder(value)) return value;
   return value && FOLDER_ID.test(value) ? value : null;
 }
 
 function isVirtualFolder(id: string | null) {
-  return id === FAVORITES_ID || id === SHARED_ID || id === ADMIN_ID;
+  return id === FAVORITES_ID || id === SHARED_ID || isPanelFolder(id);
 }
 
 function writeFolderParam(id: string | null, _rootId: string | null, mode: "push" | "replace") {
@@ -85,9 +92,9 @@ function sharedItem(): NodeItem {
   };
 }
 
-function adminItem(): NodeItem {
+function panelItem(id: string): NodeItem {
   return {
-    id: ADMIN_ID,
+    id,
     parentId: null,
     kind: "folder",
     name: "",
@@ -195,16 +202,16 @@ export function useDrive() {
       writeFolderParam(SHARED_ID, rootIdRef.current, push ? "push" : "replace");
       return;
     }
-    if (id === ADMIN_ID) {
+    if (id && isPanelFolder(id)) {
       if (!quiet) setStatus("");
       const previous = folderIdRef.current;
-      const push = !quiet && !skipPushRef.current && previous !== null && previous !== ADMIN_ID;
-      folderIdRef.current = ADMIN_ID;
-      setFolder(adminItem());
-      setFolderId(ADMIN_ID);
+      const push = !quiet && !skipPushRef.current && previous !== null && previous !== id;
+      folderIdRef.current = id;
+      setFolder(panelItem(id));
+      setFolderId(id);
       setChildren([]);
       setStack([]);
-      writeFolderParam(ADMIN_ID, rootIdRef.current, push ? "push" : "replace");
+      writeFolderParam(id, rootIdRef.current, push ? "push" : "replace");
       await loadTree();
       return;
     }
@@ -488,6 +495,16 @@ export function useDrive() {
       void toggleFavorite(item);
       return;
     }
+    if (action === "download") {
+      if (node.locked) {
+        setDialog({ kind: "unlock", node: item });
+        return;
+      }
+      void downloadArchive([node.id]).then((ok) => {
+        if (!ok) setStatus(t("error"));
+      });
+      return;
+    }
     if (node.locked) {
       setDialog({ kind: "unlock", node: item });
       return;
@@ -569,6 +586,18 @@ export function useDrive() {
     await load(ADMIN_ID);
   }
 
+  async function openActivity() {
+    changeQuery("");
+    setNavOpen(false);
+    await load(ACTIVITY_ID);
+  }
+
+  async function openDevelopers() {
+    changeQuery("");
+    setNavOpen(false);
+    await load(DEVELOPERS_ID);
+  }
+
   const favoriteIds = new Set(favorites.map((item) => item.id));
 
   const crumbs = [...stack, folder].filter((item, index, items): item is NodeItem => {
@@ -635,5 +664,7 @@ export function useDrive() {
     openFavorites,
     openShared,
     openAdmin,
+    openActivity,
+    openDevelopers,
   };
 }

@@ -17,7 +17,7 @@ export type FolderTreeNode = {
   children: FolderTreeNode[];
 };
 
-export type FolderTreeAction = "rename" | "share" | "protect" | "delete" | "favorite" | "style";
+export type FolderTreeAction = "rename" | "share" | "protect" | "delete" | "favorite" | "style" | "download";
 
 export function isFolderTreeNode(value: unknown): value is FolderTreeNode {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -15,22 +15,30 @@ export function DriveToolbar({
   busy,
   readOnly = false,
   foldersOnly = false,
+  selectedCount = 0,
+  canDownloadFolder = false,
   onNewFolder,
   onNewFile,
   onUpload,
+  onDownloadFolder,
+  onDownloadSelected,
 }: {
   busy: boolean;
   readOnly?: boolean;
   foldersOnly?: boolean;
+  selectedCount?: number;
+  canDownloadFolder?: boolean;
   onNewFolder: () => void;
   onNewFile: (ext: string) => void;
   onUpload: (files: FileList | null) => void;
+  onDownloadFolder?: () => void;
+  onDownloadSelected?: () => void;
 }) {
   const { t } = useI18n();
-  if (readOnly) return null;
+  if (readOnly && selectedCount === 0 && !canDownloadFolder) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-3 md:px-6">
-      {foldersOnly ? (
+      {readOnly ? null : foldersOnly ? (
         <Button onClick={onNewFolder}>{t("newFolder")}</Button>
       ) : (
         <>
@@ -47,6 +55,17 @@ export function DriveToolbar({
           </label>
         </>
       )}
+      {selectedCount > 0 && onDownloadSelected ? (
+        <Button variant="outline" onClick={onDownloadSelected}>
+          <Download className="size-3.5" />
+          {t("downloadSelected")}
+        </Button>
+      ) : canDownloadFolder && onDownloadFolder ? (
+        <Button variant="outline" onClick={onDownloadFolder}>
+          <Download className="size-3.5" />
+          {t("download")}
+        </Button>
+      ) : null}
     </div>
   );
 }

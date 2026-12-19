@@ -1,5 +1,5 @@
-import { DeveloperApps } from "@/app/developers/_components/DeveloperApps";
+import { redirect } from "next/navigation";
 
 export default function DevelopersPage() {
-  return <DeveloperApps />;
+  redirect("/?folder=developers");
 }

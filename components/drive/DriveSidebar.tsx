@@ -25,6 +25,8 @@ export function DriveSidebar({
   onOpenFavorites,
   onOpenShared,
   onOpenAdmin,
+  onOpenActivity,
+  onOpenDevelopers,
 }: {
   username: string;
   isAdmin?: boolean;
@@ -43,6 +45,8 @@ export function DriveSidebar({
   onOpenFavorites: () => void;
   onOpenShared: () => void;
   onOpenAdmin?: () => void;
+  onOpenActivity?: () => void;
+  onOpenDevelopers?: () => void;
 }) {
   const { t } = useI18n();
   return (
@@ -111,7 +115,7 @@ export function DriveSidebar({
           ))}
         </nav>
         <div className="border-t px-3 py-3">
-          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} onAdmin={onOpenAdmin} variant="sidebar" />
+          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} onAdmin={onOpenAdmin} onActivity={onOpenActivity} onDevelopers={onOpenDevelopers} variant="sidebar" />
         </div>
       </aside>
     </>

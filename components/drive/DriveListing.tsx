@@ -29,7 +29,11 @@ export function DriveListing({
   onDialog,
   onField,
   favoriteIds,
+  selectedIds,
   onFavorite,
+  onDownload,
+  onToggle,
+  onToggleAll,
   onNewFolder,
   onNewFile,
 }: {
@@ -47,7 +51,11 @@ export function DriveListing({
   onDialog: (dialog: DriveDialog) => void;
   onField: (value: string) => void;
   favoriteIds: Set<string>;
+  selectedIds: Set<string>;
   onFavorite: (node: NodeItem) => void;
+  onDownload: (node: NodeItem) => void;
+  onToggle: (node: NodeItem) => void;
+  onToggleAll: () => void;
   onNewFolder: () => void;
   onNewFile: (ext: string) => void;
 }) {
@@ -105,6 +113,9 @@ export function DriveListing({
           sortKey={sortKey}
           sortDir={sortDir}
           favoriteIds={favoriteIds}
+          selectedIds={selectedIds}
+          onToggle={onToggle}
+          onToggleAll={onToggleAll}
           onSort={onSort}
           onOpen={onOpen}
           onEdit={onEdit}
@@ -112,6 +123,7 @@ export function DriveListing({
           onDialog={onDialog}
           onField={onField}
           onFavorite={onFavorite}
+          onDownload={onDownload}
         />
       )}
     </>
@@ -139,6 +151,7 @@ export function DriveListing({
           onDialog={onDialog}
           onField={onField}
           onFavorite={onFavorite}
+          onDownload={onDownload}
           onNewFolder={onNewFolder}
           onNewFile={onNewFile}
         />

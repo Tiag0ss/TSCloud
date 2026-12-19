@@ -18,6 +18,7 @@ export function DriveFolderMenu({
   onDialog,
   onField,
   onFavorite,
+  onDownload,
   onNewFolder,
   onNewFile,
 }: {
@@ -30,6 +31,7 @@ export function DriveFolderMenu({
   onDialog: (dialog: DriveDialog) => void;
   onField: (value: string) => void;
   onFavorite: (node: NodeItem) => void;
+  onDownload: (node: NodeItem) => void;
   onNewFolder: () => void;
   onNewFile: (ext: string) => void;
 }) {
@@ -46,6 +48,7 @@ export function DriveFolderMenu({
           onDialog={onDialog}
           onField={onField}
           onFavorite={onFavorite}
+          onDownload={onDownload}
         />
       ) : null}
       {showFolder && canCreate ? <ContextMenuSeparator /> : null}

@@ -13,6 +13,9 @@ export function DriveListingTable({
   sortKey,
   sortDir,
   favoriteIds,
+  selectedIds,
+  onToggle,
+  onToggleAll,
   onSort,
   onOpen,
   onEdit,
@@ -20,6 +23,7 @@ export function DriveListingTable({
   onDialog,
   onField,
   onFavorite,
+  onDownload,
 }: {
   username: string;
   searchingAll: boolean;
@@ -27,6 +31,9 @@ export function DriveListingTable({
   sortKey: SortKey;
   sortDir: SortDir;
   favoriteIds: Set<string>;
+  selectedIds: Set<string>;
+  onToggle: (node: NodeItem) => void;
+  onToggleAll: () => void;
   onSort: (column: SortKey) => void;
   onOpen: (node: NodeItem) => void;
   onEdit: (node: NodeItem) => void;
@@ -34,6 +41,7 @@ export function DriveListingTable({
   onDialog: (dialog: DriveDialog) => void;
   onField: (value: string) => void;
   onFavorite: (node: NodeItem) => void;
+  onDownload: (node: NodeItem) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -41,6 +49,15 @@ export function DriveListingTable({
       <table className="w-full text-sm">
         <thead className="border-b text-left text-xs text-muted-foreground">
           <tr>
+            <th className="w-10 px-2 py-2 font-medium">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={rows.length > 0 && rows.every((node) => selectedIds.has(node.id))}
+                aria-label={t("selectAll")}
+                onChange={onToggleAll}
+              />
+            </th>
             <th className="w-10 px-2 py-2 font-medium">
               <span className="sr-only">{t("favorites")}</span>
             </th>
@@ -62,12 +79,15 @@ export function DriveListingTable({
               username={username}
               searchingAll={searchingAll}
               favorite={favoriteIds.has(node.id)}
+              selected={selectedIds.has(node.id)}
+              onToggle={onToggle}
               onOpen={onOpen}
               onEdit={onEdit}
               onHistory={onHistory}
               onDialog={onDialog}
               onField={onField}
               onFavorite={onFavorite}
+              onDownload={onDownload}
             />
           ))}
         </tbody>
