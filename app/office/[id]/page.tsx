@@ -11,6 +11,15 @@ export default function OfficePage() {
   const [message, setMessage] = useState(t("loading"));
 
   useEffect(() => {
+    const keep = () => {
+      if (document.visibilityState === "visible") void fetch("/api/nodes/unlock", { method: "POST" });
+    };
+    keep();
+    const timer = window.setInterval(keep, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     async function open() {
       const res = await fetch(`/api/office/${id}`);

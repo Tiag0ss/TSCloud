@@ -1,0 +1,66 @@
+"use client";
+
+import { FolderTree as FolderTreeIcon, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { BrandLogo } from "@/components/BrandLogo";
+import { UserMenu } from "@/components/UserMenu";
+import type { NodeItem } from "@/components/drive/types";
+import { useI18n } from "@/lib/i18n/provider";
+
+export function DriveHeader({
+  username,
+  isAdmin = false,
+  onLogout,
+  crumbs,
+  query,
+  onQuery,
+  onOpenNav,
+  onGoTo,
+}: {
+  username: string;
+  isAdmin?: boolean;
+  onLogout: () => void;
+  crumbs: NodeItem[];
+  query: string;
+  onQuery: (value: string) => void;
+  onOpenNav: () => void;
+  onGoTo: (index: number) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3 md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex items-center gap-2 md:hidden">
+          <Button size="icon-sm" variant="outline" onClick={onOpenNav} aria-label={t("folders")}>
+            <FolderTreeIcon className="size-4" />
+          </Button>
+          <BrandLogo markOnly size={28} />
+        </div>
+        <nav className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+          {crumbs.map((item, index) => (
+            <span key={item.id} className="flex items-center gap-1">
+              {index > 0 ? <span className="text-muted-foreground">/</span> : null}
+              <button
+                className={index === crumbs.length - 1 ? "font-medium" : "text-muted-foreground hover:text-foreground"}
+                onClick={() => {
+                  if (index === crumbs.length - 1) return;
+                  onGoTo(index === 0 ? -1 : index);
+                }}
+              >
+                {item.id === "favorites" ? t("favorites") : item.home ? t("home") : item.shared ? item.name || item.ownerName || t("sharedWithMe") : item.root || (!item.parentId && !item.name) ? t("root") : item.name}
+              </button>
+            </span>
+          ))}
+        </nav>
+      </div>
+      <div className="relative ml-auto w-full sm:w-72">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input className="pl-8" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
+      </div>
+      <div className="md:hidden">
+        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} />
+      </div>
+    </header>
+  );
+}

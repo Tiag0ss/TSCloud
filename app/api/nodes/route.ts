@@ -3,25 +3,89 @@ import {
   createFolder,
   ensureRoot,
   findChild,
+  isDriveRoot,
   listChildren,
+  listTopLevel,
+  lockFolderUnlocks,
+  lockUnlocksOutside,
   toPublic,
 } from "@/lib/nodes";
-import { requireOwnedNode, requireUser } from "@/lib/guard";
+import { requireAccessibleNode, requireUser } from "@/lib/guard";
+import { findUserById } from "@/lib/users";
+import { readJsonObject, readString } from "@/lib/validate";
+
+const HOME_ID = "home";
+
+function homeFolder() {
+  return {
+    id: HOME_ID,
+    parentId: null,
+    kind: "folder" as const,
+    name: "",
+    mime: "inode/directory",
+    size: 0,
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    locked: false,
+    protected: false,
+    access: "owner" as const,
+    shared: false,
+    ownerName: null,
+    home: true,
+  };
+}
 
 export async function GET(request: Request) {
   const auth = await requireUser(request);
   if ("error" in auth) return auth.error;
   const url = new URL(request.url);
   const root = await ensureRoot(auth.user.id);
+  if (url.searchParams.get("home") === "1" || url.searchParams.get("parentId") === HOME_ID) {
+    await lockFolderUnlocks(auth.user.sessionId);
+    const children = await listTopLevel(auth.user.id);
+    return json({
+      folder: homeFolder(),
+      rootId: root.id,
+      children: children.map((child) => ({
+        ...toPublic(child, Boolean(child.passwordHash)),
+        access: "owner" as const,
+        shared: false,
+        ownerName: null,
+        root: isDriveRoot(child),
+      })),
+    });
+  }
   const parentId = url.searchParams.get("parentId") || root.id;
-  const access = await requireOwnedNode(auth.user, parentId);
+  const access = await requireAccessibleNode(auth.user, parentId);
   if ("error" in access) return access.error;
-  if (access.locked) return json({ folder: toPublic(access.node, true), children: [] });
-  const children = await listChildren(auth.user.id, parentId);
+  await lockUnlocksOutside(auth.user.sessionId, access.node);
+  const locked = await requireAccessibleNode(auth.user, parentId);
+  if ("error" in locked) return locked.error;
+  const owner = locked.node.ownerId === auth.user.id ? null : await findUserById(locked.node.ownerId);
+  const shared = locked.access !== "owner";
+  if (locked.locked) {
+    return json({
+      folder: { ...toPublic(locked.node, true), access: locked.access, shared, ownerName: owner?.username ?? null },
+      rootId: root.id,
+      children: [],
+    });
+  }
+  const children = await listChildren(locked.node.ownerId, parentId);
   return json({
-    folder: toPublic(access.node, false),
+    folder: {
+      ...toPublic(locked.node, false),
+      access: locked.access,
+      shared,
+      ownerName: owner?.username ?? null,
+      root: isDriveRoot(locked.node),
+    },
     rootId: root.id,
-    children: children.map((child) => toPublic(child, Boolean(child.passwordHash))),
+    children: children.map((child) => ({
+      ...toPublic(child, Boolean(child.passwordHash)),
+      access: locked.access,
+      shared,
+      ownerName: owner?.username ?? null,
+    })),
   });
 }
 
@@ -30,15 +94,21 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
   const auth = await requireUser(request);
   if ("error" in auth) return auth.error;
-  const body = (await request.json()) as { parentId?: string; name?: string };
-  const name = body.name?.trim() ?? "";
+  const body = await readJsonObject(request);
+  if (!body) return json({ error: "invalid" }, 400);
+  const name = readString(body.name)?.trim() ?? "";
   if (badName(name)) return json({ error: "bad_name" }, 400);
   const root = await ensureRoot(auth.user.id);
-  const parentId = body.parentId || root.id;
-  const access = await requireOwnedNode(auth.user, parentId);
+  const parentId = readString(body.parentId) || root.id;
+  if (parentId === HOME_ID) {
+    if (await findChild(auth.user.id, null, name)) return json({ error: "exists" }, 409);
+    const folder = await createFolder(auth.user.id, null, name);
+    return json({ node: toPublic(folder, false) });
+  }
+  const access = await requireAccessibleNode(auth.user, parentId, "write");
   if ("error" in access) return access.error;
   if (access.locked || access.node.kind !== "folder") return json({ error: "locked" }, 423);
-  if (await findChild(auth.user.id, parentId, name)) return json({ error: "exists" }, 409);
-  const folder = await createFolder(auth.user.id, parentId, name);
+  if (await findChild(access.node.ownerId, parentId, name)) return json({ error: "exists" }, 409);
+  const folder = await createFolder(access.node.ownerId, parentId, name);
   return json({ node: toPublic(folder, false) });
 }

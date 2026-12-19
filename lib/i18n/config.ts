@@ -36,7 +36,7 @@ export function persistLocaleClient(locale: Locale) {
   try {
     localStorage.setItem(LOCALE_COOKIE, locale);
   } catch {
-    /* ignore */
+    return;
   }
 }
 

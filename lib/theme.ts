@@ -83,6 +83,6 @@ export const THEME_EARLY_APPLY_SCRIPT = `
     root.setAttribute('data-theme-mode', themeMode === 'light' || themeMode === 'dark' ? themeMode : 'system');
     var palettes = ['synapse','catppuccin','ocean','forest'];
     root.setAttribute('data-theme-palette', palettes.indexOf(themePalette) >= 0 ? themePalette : 'synapse');
-  } catch (e) {}
+  } catch (e) { /* localStorage unavailable */ }
 })();
 `.trim();

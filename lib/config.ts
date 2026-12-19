@@ -24,6 +24,10 @@ export function onlyOfficeUrl() {
   return (process.env.ONLYOFFICE_URL?.trim() || "http://127.0.0.1:8088").replace(/\/$/, "");
 }
 
+export function onlyOfficeInternalUrl() {
+  return (process.env.ONLYOFFICE_INTERNAL_URL?.trim() || onlyOfficeUrl()).replace(/\/$/, "");
+}
+
 export function onlyOfficeJwtSecret() {
   const secret = process.env.ONLYOFFICE_JWT_SECRET?.trim() || "";
   if (secret.length < 16) throw new Error("ONLYOFFICE_JWT_SECRET is not set");
@@ -38,3 +42,5 @@ export const SESSION_COOKIE = "tscloud_session";
 export const CHUNK_SIZE = 64 * 1024;
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 export const MAX_PASSWORD_LENGTH = 200;
+export const FOLDER_UNLOCK_IDLE_MINUTES = 5;
+export const FOLDER_UNLOCK_IDLE_MS = FOLDER_UNLOCK_IDLE_MINUTES * 60 * 1000;

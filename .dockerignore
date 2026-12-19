@@ -1,6 +1,10 @@
 node_modules
 .next
+.git
+.env
+.env.*
+!.env.example
 data
 keys
-.git
 desktop/target
+npm-debug.log*

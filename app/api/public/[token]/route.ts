@@ -1,7 +1,6 @@
-import type { RowDataPacket } from "mysql2";
 import { blobPath, decryptFile } from "@/lib/crypto";
-import { query } from "@/lib/db";
 import { json, refuseCrossSite } from "@/lib/http";
+import { findShare } from "@/lib/shares";
 import {
   fileKeyOf,
   getNode,
@@ -13,11 +12,6 @@ import {
 import { passwordLengthOk, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
 import { contentLengthTooLarge, readLimitedText, UploadTooLarge } from "@/lib/upload";
-
-async function loadShare(token: string) {
-  const rows = await query<RowDataPacket[]>("SELECT * FROM share_links WHERE token = ?", [token]);
-  return rows[0] ?? null;
-}
 
 function sharePassword(request: Request) {
   return request.headers.get("x-share-password") ?? "";
@@ -39,12 +33,12 @@ async function shareUnlocked(request: Request, token: string, passwordHash: stri
 
 export async function GET(request: Request, context: { params: Promise<{ token: string }> }) {
   const { token } = await context.params;
-  const share = await loadShare(token);
+  const share = await findShare(token);
   if (!share) return json({ error: "not_found" }, 404);
-  const unlocked = await shareUnlocked(request, token, share.password_hash);
+  const unlocked = await shareUnlocked(request, token, share.passwordHash);
   if (unlocked === "limited") return json({ error: "too_many" }, 429);
   if (!unlocked) return json({ error: "password_required", needsPassword: true }, 401);
-  const node = await getNode(share.node_id);
+  const node = await getNode(share.nodeId);
   if (!node) return json({ error: "not_found" }, 404);
   const url = new URL(request.url);
   if (url.searchParams.get("download") === "1" && node.kind === "file") {
@@ -81,13 +75,13 @@ export async function PUT(request: Request, context: { params: Promise<{ token: 
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
   const { token } = await context.params;
-  const share = await loadShare(token);
+  const share = await findShare(token);
   if (!share) return json({ error: "not_found" }, 404);
   if (share.permission !== "edit") return json({ error: "read_only" }, 403);
-  const unlocked = await shareUnlocked(request, token, share.password_hash);
+  const unlocked = await shareUnlocked(request, token, share.passwordHash);
   if (unlocked === "limited") return json({ error: "too_many" }, 429);
   if (!unlocked) return json({ error: "password_required" }, 401);
-  const node = await getNode(share.node_id);
+  const node = await getNode(share.nodeId);
   if (!node || node.kind !== "file") return json({ error: "not_file" }, 400);
   if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
   try {

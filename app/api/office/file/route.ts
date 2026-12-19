@@ -1,5 +1,6 @@
 import { blobPath, decryptFile } from "@/lib/crypto";
 import { json } from "@/lib/http";
+import { errorMessage, logger } from "@/lib/logger";
 import { fileKeyOf, getNode } from "@/lib/nodes";
 import { verifyOfficeToken } from "@/lib/office";
 
@@ -26,7 +27,8 @@ export async function GET(request: Request) {
         "cache-control": "private, no-store",
       },
     });
-  } catch {
+  } catch (error) {
+    logger.warn("office file token rejected", { error: errorMessage(error) });
     return json({ error: "forbidden" }, 403);
   }
 }

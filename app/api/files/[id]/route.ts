@@ -1,13 +1,13 @@
 import { blobPath, decryptFile } from "@/lib/crypto";
 import { fileKeyOf } from "@/lib/nodes";
-import { requireOwnedNode, requireUser } from "@/lib/guard";
+import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { json } from "@/lib/http";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await requireUser(request);
   if ("error" in auth) return auth.error;
   const { id } = await context.params;
-  const access = await requireOwnedNode(auth.user, id);
+  const access = await requireAccessibleNode(auth.user, id);
   if ("error" in access) return access.error;
   if (access.locked || access.node.kind !== "file") return json({ error: "not_file" }, 400);
   const key = await fileKeyOf(access.node);

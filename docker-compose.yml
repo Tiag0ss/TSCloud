@@ -14,7 +14,7 @@ services:
       retries: 20
 
   onlyoffice:
-    image: onlyoffice/documentserver
+    image: onlyoffice/documentserver@sha256:ca17889f10b11141cc6441836aebdd2835cf3e1b49681b2fd6e155c94b7850b3
     environment:
       JWT_ENABLED: "true"
       JWT_SECRET: ${ONLYOFFICE_JWT_SECRET}
@@ -35,8 +35,11 @@ services:
       DATA_DIR: /data/files
       MASTER_KEY_PATH: /keys/master.key
       ONLYOFFICE_URL: http://127.0.0.1:8088
+      ONLYOFFICE_INTERNAL_URL: http://onlyoffice
       ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET}
       APP_INTERNAL_URL: http://app:43127
+      HOSTNAME: 0.0.0.0
+      PORT: "43127"
     volumes:
       - cloud-data:/data
       - cloud-keys:/keys
@@ -45,6 +48,12 @@ services:
         condition: service_healthy
       onlyoffice:
         condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:43127/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
 
 volumes:
   mysql-data:

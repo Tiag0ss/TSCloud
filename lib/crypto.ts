@@ -80,6 +80,10 @@ export function blobPath(id: string) {
   return path.join(dataDir(), id.slice(0, 2), id);
 }
 
+export function versionBlobPath(id: string) {
+  return path.join(dataDir(), "versions", id.slice(0, 2), id);
+}
+
 export async function ensureDataDir() {
   await mkdir(dataDir(), { recursive: true });
 }

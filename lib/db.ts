@@ -14,6 +14,7 @@ export function pool() {
       database: cfg.database,
       connectionLimit: 8,
       charset: "utf8mb4",
+      allowPublicKeyRetrieval: true,
     });
   }
   return cache.tscloudPool;

@@ -8,6 +8,20 @@ export function migrate() {
   return ready;
 }
 
+async function hasColumn(table: string, column: string) {
+  const rows = await query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, column],
+  );
+  return Boolean(rows[0]);
+}
+
+async function addColumn(table: string, column: string, ddl: string) {
+  if (await hasColumn(table, column)) return;
+  await execute(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
 async function runMigrate() {
   await execute(`
     CREATE TABLE IF NOT EXISTS users (
@@ -86,6 +100,75 @@ async function runMigrate() {
       INDEX (owner_id, id)
     )
   `);
-  const rows = await query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM users");
-  void rows;
+  await execute(`
+    CREATE TABLE IF NOT EXISTS activity (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      owner_id CHAR(36) NOT NULL,
+      node_id CHAR(36) NOT NULL,
+      parent_id CHAR(36) NULL,
+      kind ENUM('folder','file') NOT NULL,
+      action VARCHAR(24) NOT NULL,
+      name_enc TEXT NOT NULL,
+      path_enc TEXT NOT NULL,
+      created_at DATETIME NOT NULL,
+      INDEX (owner_id, id)
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS file_versions (
+      id CHAR(36) PRIMARY KEY,
+      node_id CHAR(36) NOT NULL,
+      owner_id CHAR(36) NOT NULL,
+      version INT NOT NULL,
+      mime VARCHAR(180) NOT NULL,
+      size BIGINT NOT NULL,
+      content_sha CHAR(64) NULL,
+      wrapped_key TEXT NOT NULL,
+      created_at DATETIME NOT NULL,
+      INDEX (node_id, version),
+      INDEX (owner_id)
+    )
+  `);
+  await addColumn("users", "role", "role ENUM('user','admin') NOT NULL DEFAULT 'user'");
+  await addColumn("users", "disabled", "disabled TINYINT(1) NOT NULL DEFAULT 0");
+  await addColumn("nodes", "folder_color", "folder_color VARCHAR(16) NULL");
+  await addColumn("nodes", "folder_icon", "folder_icon VARCHAR(32) NULL");
+  await execute(`
+    CREATE TABLE IF NOT EXISTS favorites (
+      user_id CHAR(36) NOT NULL,
+      node_id CHAR(36) NOT NULL,
+      created_at DATETIME NOT NULL,
+      PRIMARY KEY (user_id, node_id),
+      INDEX (node_id)
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS node_grants (
+      id CHAR(36) PRIMARY KEY,
+      node_id CHAR(36) NOT NULL,
+      owner_id CHAR(36) NOT NULL,
+      grantee_id CHAR(36) NOT NULL,
+      permission ENUM('read','edit') NOT NULL,
+      created_at DATETIME NOT NULL,
+      UNIQUE KEY uniq_grant (node_id, grantee_id),
+      INDEX (grantee_id),
+      INDEX (owner_id),
+      INDEX (node_id)
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      name VARCHAR(64) PRIMARY KEY,
+      value VARCHAR(255) NOT NULL
+    )
+  `);
+  await execute(
+    "INSERT IGNORE INTO app_settings (name, value) VALUES (?, ?)",
+    ["history_content_days", "30"],
+  );
+  const admins = await query<RowDataPacket[]>("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
+  if (!admins[0]) {
+    const first = await query<RowDataPacket[]>("SELECT id FROM users ORDER BY created_at ASC, username ASC LIMIT 1");
+    if (first[0]) await execute("UPDATE users SET role = 'admin' WHERE id = ?", [first[0].id]);
+  }
 }

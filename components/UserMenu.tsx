@@ -1,71 +1,136 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { ChevronsUpDown, LogOut, MonitorSmartphone, ScrollText, Shield } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ActivityPanel } from "@/components/ActivityPanel";
+import { SyncAppsPanel } from "@/components/SyncAppsPanel";
+import { UserAvatar } from "@/components/UserAvatar";
+import { UserMenuAppearance } from "@/components/UserMenuAppearance";
 import { useI18n } from "@/lib/i18n/provider";
-import { LOCALES, LOCALE_LABELS, type Locale } from "@/lib/i18n/config";
-import {
-  getStoredThemeMode,
-  getStoredThemePalette,
-  setThemeMode,
-  setThemePalette,
-  THEME_PALETTES,
-  THEME_PALETTE_META,
-  type ThemeMode,
-} from "@/lib/theme";
-import { useState } from "react";
+import { LOCALE_LABELS } from "@/lib/i18n/config";
+import { getStoredThemeMode, getStoredThemePalette, type ThemeMode, type ThemePalette } from "@/lib/theme";
 
-export function UserMenu({ username, onLogout }: { username?: string; onLogout?: () => void }) {
-  const { t, locale, setLocale } = useI18n();
+export function UserMenu({
+  username,
+  isAdmin = false,
+  onLogout,
+  variant = "compact",
+}: {
+  username?: string;
+  isAdmin?: boolean;
+  onLogout?: () => void;
+  variant?: "compact" | "sidebar";
+}) {
+  const { t, locale } = useI18n();
+  const router = useRouter();
   const [mode, setMode] = useState<ThemeMode>(() => (typeof window === "undefined" ? "system" : getStoredThemeMode()));
-  const [palette, setPalette] = useState(() => (typeof window === "undefined" ? "synapse" : getStoredThemePalette()));
+  const [palette, setPalette] = useState<ThemePalette>(() => (typeof window === "undefined" ? "synapse" : getStoredThemePalette()));
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const label = username || t("account");
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}>
-        {username || LOCALE_LABELS[locale]}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        <div className="px-2 py-1 text-xs text-muted-foreground">{t("language")}</div>
-        {LOCALES.map((code) => (
-          <DropdownMenuItem key={code} onClick={() => setLocale(code as Locale)}>
-            {LOCALE_LABELS[code]}
-            {locale === code ? " ·" : ""}
-          </DropdownMenuItem>
-        ))}
-        <div className="px-2 py-1 text-xs text-muted-foreground">{t("theme")}</div>
-        {(["system", "light", "dark"] as ThemeMode[]).map((value) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => {
-              setThemeMode(value);
-              setMode(value);
-            }}
-          >
-            {value === "system" ? t("themeSystem") : value === "light" ? t("themeLight") : t("themeDark")}
-            {mode === value ? " ·" : ""}
-          </DropdownMenuItem>
-        ))}
-        <div className="px-2 py-1 text-xs text-muted-foreground">{t("palette")}</div>
-        {THEME_PALETTES.map((value) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => {
-              setThemePalette(value);
-              setPalette(value);
-            }}
-          >
-            {THEME_PALETTE_META[value].label}
-            {palette === value ? " ·" : ""}
-          </DropdownMenuItem>
-        ))}
-        {onLogout ? <DropdownMenuItem onClick={onLogout}>{t("logout")}</DropdownMenuItem> : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            variant === "sidebar" ? (
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-muted aria-expanded:bg-muted"
+              />
+            ) : (
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full p-0.5 pr-2 transition-colors hover:bg-muted aria-expanded:bg-muted"
+                aria-label={label}
+              />
+            )
+          }
+        >
+          <UserAvatar name={username || locale} size={variant === "sidebar" ? 36 : 32} />
+          {variant === "sidebar" ? (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{label}</span>
+                <span className="block truncate text-xs text-muted-foreground">{t("account")}</span>
+              </span>
+              <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+            </>
+          ) : (
+            <span className="hidden max-w-28 truncate text-sm font-medium sm:inline">{username || LOCALE_LABELS[locale]}</span>
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align={variant === "sidebar" ? "start" : "end"}
+          side={variant === "sidebar" ? "top" : "bottom"}
+          className="min-w-56"
+        >
+          <div className="flex items-center gap-2 px-2 py-2">
+            <UserAvatar name={username || locale} size={32} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{label}</p>
+              <p className="truncate text-xs text-muted-foreground">{username ? t("account") : t("language")}</p>
+            </div>
+          </div>
+          <DropdownMenuSeparator />
+          {username ? (
+            <>
+              <DropdownMenuItem onClick={() => setActivityOpen(true)}>
+                <ScrollText />
+                {t("activity")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSyncOpen(true)}>
+                <MonitorSmartphone />
+                {t("downloads")}
+              </DropdownMenuItem>
+              {isAdmin ? (
+                <DropdownMenuItem onClick={() => router.push("/admin")}>
+                  <Shield />
+                  {t("admin")}
+                </DropdownMenuItem>
+              ) : null}
+            </>
+          ) : null}
+          <UserMenuAppearance mode={mode} palette={palette} onMode={setMode} onPalette={setPalette} />
+          {onLogout ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={onLogout}>
+                <LogOut />
+                {t("logout")}
+              </DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Dialog open={syncOpen} onOpenChange={setSyncOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("clientsTitle")}</DialogTitle>
+          </DialogHeader>
+          <SyncAppsPanel />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={activityOpen} onOpenChange={setActivityOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("activity")}</DialogTitle>
+          </DialogHeader>
+          {activityOpen ? <ActivityPanel /> : null}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

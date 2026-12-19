@@ -40,6 +40,8 @@ async function syncOnce(server, token, folder, state) {
   const snapRes = await api(server, token, `/api/sync?since=${state.cursor || 0}`);
   if (!snapRes.ok) throw new Error("sync failed");
   const snap = await snapRes.json();
+  const lockedPaths = snap.nodes.filter((n) => n.kind === "folder" && n.locked).map((n) => n.path);
+  const underLocked = (rel) => lockedPaths.some((folder) => rel === folder || rel.startsWith(`${folder}/`));
   const remote = new Map(snap.nodes.filter((n) => n.kind === "file").map((n) => [n.path, n]));
 
   for (const node of remote.values()) {
@@ -74,6 +76,7 @@ async function syncOnce(server, token, folder, state) {
 
   const localFiles = await walk(folder);
   for (const rel of localFiles) {
+    if (underLocked(rel)) continue;
     const full = path.join(folder, rel);
     const buf = await readFile(full);
     const localSha = sha(buf);
@@ -99,10 +102,8 @@ async function syncOnce(server, token, folder, state) {
       delete state.files[rel];
     }
     if (!remote.has(rel) && !localFiles.includes(rel)) delete state.files[rel];
-    if (!remote.has(rel) && localFiles.includes(rel) && state.files[rel]) {
-      // remote deleted
-      const still = localFiles.includes(rel);
-      if (still && state.cursor > 0) {
+    if (!remote.has(rel) && localFiles.includes(rel) && state.files[rel] && !underLocked(rel)) {
+      if (state.cursor > 0) {
         await unlink(path.join(folder, rel)).catch(() => undefined);
         delete state.files[rel];
       }

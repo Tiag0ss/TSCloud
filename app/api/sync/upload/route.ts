@@ -10,13 +10,19 @@ import {
   writeFileNode,
 } from "@/lib/nodes";
 import { requireUser } from "@/lib/guard";
+import { parentUnlocked } from "@/lib/sync";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
 
-async function ensurePath(ownerId: string, rootId: string, parts: string[]) {
+async function ensurePath(ownerId: string, sessionId: string, rootId: string, parts: string[]) {
   let parentId = rootId;
   for (const part of parts) {
+    const parent = await getNode(parentId);
+    if (!parent || !(await parentUnlocked(sessionId, parent))) {
+      throw new Error("locked");
+    }
     const existing = await findChild(ownerId, parentId, part);
     if (existing?.kind === "folder") {
+      if (!(await parentUnlocked(sessionId, existing))) throw new Error("locked");
       parentId = existing.id;
       continue;
     }
@@ -40,7 +46,16 @@ export async function POST(request: Request) {
   if (!name || badName(name) || parts.some((part) => badName(part))) return json({ error: "bad_name" }, 400);
   if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
   const root = await ensureRoot(auth.user.id);
-  const parentId = await ensurePath(auth.user.id, root.id, parts);
+  let parentId: string;
+  try {
+    parentId = await ensurePath(auth.user.id, auth.user.sessionId, root.id, parts);
+  } catch (error) {
+    if (error instanceof Error && error.message === "locked") return json({ error: "locked" }, 423);
+    if (error instanceof Error && error.message === "not_folder") return json({ error: "not_folder" }, 400);
+    throw error;
+  }
+  const parent = await getNode(parentId);
+  if (!parent || !(await parentUnlocked(auth.user.sessionId, parent))) return json({ error: "locked" }, 423);
   const existing = await findChild(auth.user.id, parentId, name);
   if (existing && existing.kind !== "file") return json({ error: "exists" }, 409);
   try {

@@ -14,6 +14,16 @@ import {
   wrapKey,
 } from "./crypto";
 import { execute, query } from "./db";
+import {
+  archiveCurrentVersion,
+  deleteFileVersions,
+  getFileVersion,
+  recordActivity,
+  restoreFileVersion,
+  versionHasContent,
+  type ActivityAction,
+} from "./history";
+import { FOLDER_UNLOCK_IDLE_MINUTES } from "./config";
 import { hashPassword, verifyPassword } from "./password";
 import { migrate } from "./schema";
 
@@ -31,6 +41,8 @@ export type NodeRow = {
   contentSha: string | null;
   wrappedKey: string | null;
   passwordHash: string | null;
+  color: string | null;
+  icon: string | null;
   updatedAt: string;
 };
 
@@ -45,6 +57,8 @@ export type PublicNode = {
   updatedAt: string;
   locked: boolean;
   protected: boolean;
+  color: string | null;
+  icon: string | null;
 };
 
 async function mapRow(row: RowDataPacket): Promise<NodeRow> {
@@ -60,6 +74,8 @@ async function mapRow(row: RowDataPacket): Promise<NodeRow> {
     contentSha: row.content_sha,
     wrappedKey: row.wrapped_key,
     passwordHash: row.password_hash,
+    color: row.folder_color ?? null,
+    icon: row.folder_icon ?? null,
     updatedAt: new Date(row.updated_at).toISOString(),
   };
 }
@@ -71,11 +87,15 @@ export async function getNode(id: string) {
   return mapRow(rows[0]);
 }
 
+export function isDriveRoot(node: NodeRow) {
+  return node.parentId === null && node.kind === "folder" && node.name === "";
+}
+
 export async function ensureRoot(userId: string) {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL AND kind = 'folder' LIMIT 1",
-    [userId],
+    "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL AND kind = 'folder' AND name_hash = ? LIMIT 1",
+    [userId, await nameHash(null, "")],
   );
   if (rows[0]) return mapRow(rows[0]);
   const id = randomUUID();
@@ -85,6 +105,20 @@ export async function ensureRoot(userId: string) {
     [id, userId, await encryptText(""), await nameHash(null, "")],
   );
   return (await getNode(id))!;
+}
+
+export async function listTopLevel(ownerId: string) {
+  const rows = await query<RowDataPacket[]>(
+    "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL",
+    [ownerId],
+  );
+  const nodes = await Promise.all(rows.map(mapRow));
+  nodes.sort((a, b) => {
+    if (isDriveRoot(a) !== isDriveRoot(b)) return isDriveRoot(a) ? -1 : 1;
+    if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
+    return a.name.localeCompare(b.name, "pt");
+  });
+  return nodes;
 }
 
 export async function isUnlocked(sessionId: string, folderId: string) {
@@ -101,11 +135,42 @@ export async function unlockFolder(sessionId: string, folder: NodeRow, password:
   if (!ok) return false;
   await execute(
     `INSERT INTO folder_unlocks (session_id, folder_id, expires_at)
-     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 12 HOUR))
-     ON DUPLICATE KEY UPDATE expires_at = DATE_ADD(NOW(), INTERVAL 12 HOUR)`,
-    [sessionId, folder.id],
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))
+     ON DUPLICATE KEY UPDATE expires_at = DATE_ADD(NOW(), INTERVAL ? MINUTE)`,
+    [sessionId, folder.id, FOLDER_UNLOCK_IDLE_MINUTES, FOLDER_UNLOCK_IDLE_MINUTES],
   );
   return true;
+}
+
+export async function touchFolderUnlocks(sessionId: string) {
+  await execute(
+    "UPDATE folder_unlocks SET expires_at = DATE_ADD(NOW(), INTERVAL ? MINUTE) WHERE session_id = ? AND expires_at > NOW()",
+    [FOLDER_UNLOCK_IDLE_MINUTES, sessionId],
+  );
+}
+
+export async function lockFolderUnlocks(sessionId: string) {
+  await execute("DELETE FROM folder_unlocks WHERE session_id = ?", [sessionId]);
+}
+
+export async function lockUnlocksOutside(sessionId: string, node: NodeRow) {
+  const keep = new Set<string>();
+  let current: NodeRow | null = node;
+  while (current) {
+    keep.add(current.id);
+    if (!current.parentId) break;
+    current = await getNode(current.parentId);
+  }
+  const rows = await query<RowDataPacket[]>(
+    "SELECT folder_id FROM folder_unlocks WHERE session_id = ?",
+    [sessionId],
+  );
+  for (const row of rows) {
+    const folderId = String(row.folder_id);
+    if (!keep.has(folderId)) {
+      await execute("DELETE FROM folder_unlocks WHERE session_id = ? AND folder_id = ?", [sessionId, folderId]);
+    }
+  }
 }
 
 export async function ancestorLocked(sessionId: string, node: NodeRow) {
@@ -120,11 +185,10 @@ export async function ancestorLocked(sessionId: string, node: NodeRow) {
   return null;
 }
 
-export async function listChildren(ownerId: string, parentId: string) {
-  const rows = await query<RowDataPacket[]>(
-    "SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ?",
-    [ownerId, parentId],
-  );
+export async function listChildren(ownerId: string, parentId: string | null) {
+  const rows = parentId
+    ? await query<RowDataPacket[]>("SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ?", [ownerId, parentId])
+    : await query<RowDataPacket[]>("SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL", [ownerId]);
   const nodes = await Promise.all(rows.map(mapRow));
   nodes.sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
@@ -145,6 +209,8 @@ export function toPublic(node: NodeRow, locked: boolean): PublicNode {
     updatedAt: node.updatedAt,
     locked,
     protected: Boolean(node.passwordHash),
+    color: node.kind === "folder" ? node.color : null,
+    icon: node.kind === "folder" ? node.icon : null,
   };
 }
 
@@ -156,7 +222,23 @@ async function recordChange(ownerId: string, nodeId: string, action: string) {
   ]);
 }
 
-export async function createFolder(ownerId: string, parentId: string, name: string) {
+async function note(node: NodeRow, action: ActivityAction) {
+  await recordActivity({
+    ownerId: node.ownerId,
+    nodeId: node.id,
+    parentId: node.parentId,
+    kind: node.kind,
+    name: node.name,
+    path: await nodePath(node),
+    action,
+  });
+}
+
+export async function noteShare(node: NodeRow) {
+  await note(node, "share");
+}
+
+export async function createFolder(ownerId: string, parentId: string | null, name: string) {
   const id = randomUUID();
   await execute(
     `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, updated_at)
@@ -164,22 +246,41 @@ export async function createFolder(ownerId: string, parentId: string, name: stri
     [id, ownerId, parentId, await encryptText(name), await nameHash(parentId, name)],
   );
   await recordChange(ownerId, id, "upsert");
-  return (await getNode(id))!;
+  const folder = (await getNode(id))!;
+  await note(folder, "create");
+  return folder;
 }
 
-export async function findChild(ownerId: string, parentId: string, name: string) {
-  const rows = await query<RowDataPacket[]>(
-    "SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ? AND name_hash = ?",
-    [ownerId, parentId, await nameHash(parentId, name)],
-  );
+export async function findChild(ownerId: string, parentId: string | null, name: string) {
+  const hash = await nameHash(parentId, name);
+  const rows = parentId
+    ? await query<RowDataPacket[]>(
+        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ? AND name_hash = ?",
+        [ownerId, parentId, hash],
+      )
+    : await query<RowDataPacket[]>(
+        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL AND name_hash = ?",
+        [ownerId, hash],
+      );
   if (!rows[0]) return null;
   return mapRow(rows[0]);
+}
+
+export async function setFolderStyle(folder: NodeRow, color: string | null, icon: string | null) {
+  await execute("UPDATE nodes SET folder_color = ?, folder_icon = ?, updated_at = NOW() WHERE id = ?", [
+    color,
+    icon,
+    folder.id,
+  ]);
+  await recordChange(folder.ownerId, folder.id, "upsert");
 }
 
 export async function setFolderPassword(folder: NodeRow, password: string | null) {
   const hash = password ? await hashPassword(password) : null;
   await execute("UPDATE nodes SET password_hash = ?, updated_at = NOW() WHERE id = ?", [hash, folder.id]);
   await recordChange(folder.ownerId, folder.id, "upsert");
+  const fresh = await getNode(folder.id);
+  if (fresh) await note(fresh, password ? "protect" : "unprotect");
 }
 
 export async function renameNode(node: NodeRow, name: string) {
@@ -189,6 +290,8 @@ export async function renameNode(node: NodeRow, name: string) {
     node.id,
   ]);
   await recordChange(node.ownerId, node.id, "upsert");
+  const fresh = await getNode(node.id);
+  if (fresh) await note(fresh, "rename");
 }
 
 export async function moveNode(node: NodeRow, parentId: string) {
@@ -198,6 +301,8 @@ export async function moveNode(node: NodeRow, parentId: string) {
     node.id,
   ]);
   await recordChange(node.ownerId, node.id, "upsert");
+  const fresh = await getNode(node.id);
+  if (fresh) await note(fresh, "move");
 }
 
 async function collectTree(node: NodeRow): Promise<NodeRow[]> {
@@ -210,13 +315,17 @@ async function collectTree(node: NodeRow): Promise<NodeRow[]> {
 }
 
 export async function deleteNode(node: NodeRow) {
+  await note(node, "delete");
   const tree = await collectTree(node);
   for (const item of tree) {
     if (item.kind === "file") {
       await unlink(blobPath(item.id)).catch(() => undefined);
+      await deleteFileVersions(item.id);
     }
     await execute("DELETE FROM share_links WHERE node_id = ?", [item.id]);
+    await execute("DELETE FROM node_grants WHERE node_id = ?", [item.id]);
     await execute("DELETE FROM folder_unlocks WHERE folder_id = ?", [item.id]);
+    await execute("DELETE FROM favorites WHERE node_id = ?", [item.id]);
     await execute("DELETE FROM nodes WHERE id = ?", [item.id]);
     await recordChange(item.ownerId, item.id, "delete");
   }
@@ -224,7 +333,7 @@ export async function deleteNode(node: NodeRow) {
 
 export async function writeFileNode(opts: {
   ownerId: string;
-  parentId: string;
+  parentId: string | null;
   name: string;
   mime: string;
   source: AsyncIterable<Uint8Array>;
@@ -239,7 +348,13 @@ export async function writeFileNode(opts: {
   const { mkdir } = await import("node:fs/promises");
   const dest = blobPath(id);
   await mkdir(dest.slice(0, dest.lastIndexOf("/")), { recursive: true });
-  await rename(blobPath(tmpId), dest);
+  try {
+    if (opts.existing) await archiveCurrentVersion(opts.existing);
+    await rename(blobPath(tmpId), dest);
+  } catch (error) {
+    await unlink(blobPath(tmpId)).catch(() => undefined);
+    throw error;
+  }
   const wrapped = await wrapKey(fileKey);
   if (opts.existing) {
     await execute(
@@ -265,7 +380,20 @@ export async function writeFileNode(opts: {
     );
   }
   await recordChange(opts.ownerId, id, "upsert");
-  return (await getNode(id))!;
+  const saved = (await getNode(id))!;
+  await note(saved, opts.existing ? "update" : "create");
+  return saved;
+}
+
+export async function restoreOwnedVersion(node: NodeRow, versionId: string) {
+  if (node.kind !== "file" || versionId === "current") return null;
+  const version = await getFileVersion(node.ownerId, node.id, versionId);
+  if (!version || !(await versionHasContent(version))) return null;
+  await restoreFileVersion(node, version);
+  await recordChange(node.ownerId, node.id, "upsert");
+  const fresh = await getNode(node.id);
+  if (fresh) await note(fresh, "restore");
+  return fresh;
 }
 
 export async function readFileBytes(node: NodeRow) {
@@ -282,8 +410,9 @@ export async function fileKeyOf(node: NodeRow) {
 export async function nodePath(node: NodeRow) {
   const parts: string[] = [];
   let current: NodeRow | null = node;
-  while (current && current.parentId) {
-    parts.unshift(current.name);
+  while (current) {
+    if (current.name) parts.unshift(current.name);
+    if (!current.parentId) break;
     current = await getNode(current.parentId);
   }
   return parts.join("/");

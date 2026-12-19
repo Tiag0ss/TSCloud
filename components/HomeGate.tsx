@@ -5,29 +5,34 @@ import { AuthScreen } from "@/components/AuthScreen";
 import { DriveApp } from "@/components/DriveApp";
 import { useI18n } from "@/lib/i18n/provider";
 
+type SessionUser = { username: string; role: "user" | "admin" };
+
 export function HomeGate() {
   const { t } = useI18n();
-  const [username, setUsername] = useState<string | null>(null);
+  const [user, setUser] = useState<SessionUser | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth")
       .then((res) => res.json())
       .then((data) => {
-        setUsername(data.user?.username ?? null);
+        setUser(data.user ? { username: data.user.username, role: data.user.role === "admin" ? "admin" : "user" } : null);
         setReady(true);
       })
       .catch(() => setReady(true));
   }, []);
 
   if (!ready) return <p className="flex min-h-full items-center justify-center text-muted-foreground">{t("loading")}</p>;
-  if (!username) return <AuthScreen onReady={setUsername} />;
+  if (!user) {
+    return <AuthScreen onReady={(username, role) => setUser({ username, role })} />;
+  }
   return (
     <DriveApp
-      username={username}
+      username={user.username}
+      isAdmin={user.role === "admin"}
       onLogout={async () => {
         await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
-        setUsername(null);
+        setUser(null);
       }}
     />
   );

@@ -2,6 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
@@ -55,6 +56,7 @@ export default function SharePage() {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+      <BrandLogo />
       <h1 className="text-2xl font-semibold">{t("shareTitle")}</h1>
       {needsPassword ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void load(password); }}>

@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
-import { appInternalUrl, onlyOfficeJwtSecret, onlyOfficeUrl } from "./config";
+import { appInternalUrl, onlyOfficeInternalUrl, onlyOfficeJwtSecret, onlyOfficeUrl } from "./config";
 import { officeExt } from "./guard";
+import { errorMessage, logger } from "./logger";
 import type { NodeRow } from "./nodes";
 
 function secret() {
@@ -11,7 +12,8 @@ export function officeConfigured() {
   try {
     onlyOfficeJwtSecret();
     return true;
-  } catch {
+  } catch (error) {
+    logger.warn("office not configured", { error: errorMessage(error) });
     return false;
   }
 }
@@ -60,9 +62,10 @@ export async function editorConfig(node: NodeRow, username: string, editable: bo
 
 export async function onlyOfficeReachable() {
   try {
-    const res = await fetch(`${onlyOfficeUrl()}/healthcheck`, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${onlyOfficeInternalUrl()}/healthcheck`, { signal: AbortSignal.timeout(2500) });
     return res.ok;
-  } catch {
+  } catch (error) {
+    logger.warn("onlyoffice unreachable", { error: errorMessage(error) });
     return false;
   }
 }

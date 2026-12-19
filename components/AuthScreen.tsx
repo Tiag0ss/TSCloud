@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandLogo } from "@/components/BrandLogo";
 import { UserMenu } from "@/components/UserMenu";
 import { useI18n } from "@/lib/i18n/provider";
 
-export function AuthScreen({ onReady }: { onReady: (username: string) => void }) {
+export function AuthScreen({ onReady }: { onReady: (username: string, role: "user" | "admin") => void }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
@@ -27,28 +28,35 @@ export function AuthScreen({ onReady }: { onReady: (username: string) => void })
     const data = await res.json();
     setBusy(false);
     if (!res.ok) {
-      setError(data.error === "taken" ? t("taken") : data.error === "invalid" ? t("invalidAccount") : data.error === "too_many" ? t("tooMany") : t("badLogin"));
+      setError(
+        data.error === "taken"
+          ? t("taken")
+          : data.error === "invalid"
+            ? t("invalidAccount")
+            : data.error === "too_many"
+              ? t("tooMany")
+              : data.error === "disabled"
+                ? t("accountDisabled")
+                : t("badLogin"),
+      );
       return;
     }
-    onReady(data.user.username);
+    onReady(data.user.username, data.user.role === "admin" ? "admin" : "user");
   }
 
   return (
     <main className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_28rem]">
       <section className="hidden min-h-screen flex-col justify-between bg-primary px-10 py-10 text-primary-foreground lg:flex">
-        <p className="text-lg font-semibold tracking-tight">{t("appName")}</p>
+        <BrandLogo inverted size={40} />
         <div className="max-w-md">
           <h1 className="text-4xl font-semibold tracking-tight">{t("tagline")}</h1>
           <p className="mt-4 text-sm text-primary-foreground/80">{t("clientsBody")}</p>
         </div>
-        <p className="text-sm text-primary-foreground/70">{t("downloads")}</p>
+        <span />
       </section>
       <section className="flex flex-col justify-center px-4 py-10 sm:px-8">
         <div className="mb-6 flex items-start justify-between gap-3 lg:hidden">
-          <div>
-            <h1 className="text-2xl font-semibold">{t("appName")}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t("tagline")}</p>
-          </div>
+          <BrandLogo size={36} showTagline />
           <UserMenu />
         </div>
         <div className="mb-6 hidden justify-end lg:flex">

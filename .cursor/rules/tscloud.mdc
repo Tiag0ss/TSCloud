@@ -1,0 +1,13 @@
+---
+description: TSCloud product conventions — encryption, i18n, existing layout
+alwaysApply: true
+---
+
+# TSCloud
+
+- Reply in European Portuguese (PT-PT). The user explicitly requires this.
+- Match the existing layout: `app/` routes, `components/`, `lib/`. Do not invent `server/` or `src/`.
+- File bytes and node names stay encrypted at rest. Do not log keys, passwords, cookies, or decrypted secrets.
+- UI copy lives in `lib/i18n/messages.ts` for `pt`, `en`, `es`, and `fr`.
+- Mutations stay authorized on the server (`requireUser` / `requireOwnedNode`). Locked folders hide descendants.
+- Keep `.env`, `data/`, and `keys/` out of git and out of Docker images.
