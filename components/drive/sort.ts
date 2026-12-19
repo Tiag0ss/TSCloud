@@ -22,7 +22,7 @@ export function sortNodes(
     else if (key === "location") cmp = (left.path || rootLabel).localeCompare(right.path || rootLabel, "pt");
     else if (key === "owner") cmp = (left.ownerName || username).localeCompare(right.ownerName || username, "pt");
     else if (key === "modified") cmp = Date.parse(left.updatedAt) - Date.parse(right.updatedAt);
-    else cmp = (left.kind === "file" ? left.size : -1) - (right.kind === "file" ? right.size : -1);
+    else cmp = left.size - right.size;
     if (cmp === 0) cmp = nodeLabel(left, rootLabel).localeCompare(nodeLabel(right, rootLabel), "pt");
     return cmp * sign;
   });

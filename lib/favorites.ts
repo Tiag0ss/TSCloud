@@ -1,6 +1,7 @@
 import type { RowDataPacket } from "mysql2";
 import { execute, query } from "./db";
 import { resolveAccess } from "./grants";
+import { fillFolderSizes } from "./folderSize";
 import { ancestorLocked, getNode, toPublic } from "./nodes";
 import { migrate } from "./schema";
 import { findUserById } from "./users";
@@ -38,6 +39,7 @@ export async function listFavorites(userId: string, sessionId: string) {
     if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
     return a.name.localeCompare(b.name, "pt");
   });
+  await fillFolderSizes(sessionId, items);
   return items;
 }
 

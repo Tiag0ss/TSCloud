@@ -62,9 +62,6 @@ export function ActivityPanel() {
 
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4 md:px-6">
-      <div>
-        <h1 className="text-lg font-semibold">{t("activity")}</h1>
-      </div>
       {!items ? <p className="text-sm text-muted-foreground">{t("loading")}</p> : null}
       {error ? <p className="text-sm text-destructive">{t("error")}</p> : null}
       {items && !error && items.length === 0 ? <p className="text-sm text-muted-foreground">{t("activityEmpty")}</p> : null}

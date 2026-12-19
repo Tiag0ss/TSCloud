@@ -47,10 +47,7 @@ export function DeveloperApps() {
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4 md:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">{t("developers")}</h1>
-          <p className="text-sm text-muted-foreground">{t("developersLead")}</p>
-        </div>
+        <p className="text-sm text-muted-foreground">{t("developersLead")}</p>
         <Link href="/docs" className="inline-flex h-8 items-center rounded-lg border px-2.5 text-sm">{t("apiDocs")}</Link>
       </div>
       <form

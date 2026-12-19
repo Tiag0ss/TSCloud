@@ -99,7 +99,7 @@ export function DriveListingRow({
         ) : null}
         <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{owner}</td>
         <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{formatWhen(node.updatedAt, locale)}</td>
-        <td className="hidden px-4 py-2.5 text-muted-foreground md:table-cell">{node.kind === "file" ? formatSize(node.size) : "—"}</td>
+        <td className="hidden px-4 py-2.5 text-muted-foreground md:table-cell">{node.locked ? "—" : formatSize(node.size)}</td>
         <td className="px-4 py-2.5 text-right">
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label={t("actions")} />}>

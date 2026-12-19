@@ -1,4 +1,5 @@
 import { json } from "@/lib/http";
+import { fillFolderSizes } from "@/lib/folderSize";
 import { ancestorLocked, ensureRoot, isDriveRoot, isUnlocked, listChildren, listTopLevel, toPublic, type NodeRow } from "@/lib/nodes";
 import { requireUser } from "@/lib/guard";
 import { listGrantedFiles, listGrantedTrees } from "@/lib/grants";
@@ -15,6 +16,7 @@ export type FolderTreeNode = {
   grantRoot?: boolean;
   permission?: "owner" | "read" | "edit";
   ownerName?: string;
+  size: number;
   children: FolderTreeNode[];
 };
 
@@ -40,6 +42,7 @@ async function buildTree(
     grantRoot: extra?.grantRoot,
     permission: extra?.permission ?? "owner",
     ownerName: extra?.ownerName,
+    size: 0,
     children: [],
   };
   if (locked) return node;
@@ -91,5 +94,23 @@ export async function GET(request: Request) {
       ownerName: item.grant.ownerName,
     });
   }
+  const folders: FolderTreeNode[] = [];
+  function collect(node: FolderTreeNode) {
+    folders.push(node);
+    for (const child of node.children) collect(child);
+  }
+  collect(tree);
+  for (const node of extraRoots) collect(node);
+  for (const node of shared) collect(node);
+  const sized = folders.map((node) => ({ id: node.id, kind: "folder" as const, size: node.size, locked: node.locked }));
+  await fillFolderSizes(auth.user.sessionId, sized);
+  const sizes = new Map(sized.map((node) => [node.id, node.size]));
+  function apply(node: FolderTreeNode) {
+    node.size = sizes.get(node.id) ?? 0;
+    for (const child of node.children) apply(child);
+  }
+  apply(tree);
+  for (const node of extraRoots) apply(node);
+  for (const node of shared) apply(node);
   return json({ rootId: root.id, tree, extraRoots, shared, sharedFiles });
 }

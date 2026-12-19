@@ -10,6 +10,7 @@ import {
   lockUnlocksOutside,
   toPublic,
 } from "@/lib/nodes";
+import { fillFolderSizes } from "@/lib/folderSize";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { findUserById } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
@@ -43,16 +44,18 @@ export async function GET(request: Request) {
   if (url.searchParams.get("home") === "1" || url.searchParams.get("parentId") === HOME_ID) {
     await lockFolderUnlocks(auth.user.sessionId);
     const children = await listTopLevel(auth.user.id);
+    const listed = children.map((child) => ({
+      ...toPublic(child, Boolean(child.passwordHash)),
+      access: "owner" as const,
+      shared: false,
+      ownerName: null,
+      root: isDriveRoot(child),
+    }));
+    await fillFolderSizes(auth.user.sessionId, listed);
     return json({
       folder: homeFolder(),
       rootId: root.id,
-      children: children.map((child) => ({
-        ...toPublic(child, Boolean(child.passwordHash)),
-        access: "owner" as const,
-        shared: false,
-        ownerName: null,
-        root: isDriveRoot(child),
-      })),
+      children: listed,
     });
   }
   const parentId = url.searchParams.get("parentId") || root.id;
@@ -71,6 +74,13 @@ export async function GET(request: Request) {
     });
   }
   const children = await listChildren(locked.node.ownerId, parentId);
+  const listed = children.map((child) => ({
+    ...toPublic(child, Boolean(child.passwordHash)),
+    access: locked.access,
+    shared,
+    ownerName: owner?.username ?? null,
+  }));
+  await fillFolderSizes(auth.user.sessionId, listed);
   return json({
     folder: {
       ...toPublic(locked.node, false),
@@ -80,12 +90,7 @@ export async function GET(request: Request) {
       root: isDriveRoot(locked.node),
     },
     rootId: root.id,
-    children: children.map((child) => ({
-      ...toPublic(child, Boolean(child.passwordHash)),
-      access: locked.access,
-      shared,
-      ownerName: owner?.username ?? null,
-    })),
+    children: listed,
   });
 }
 

@@ -19,7 +19,7 @@ export function treeNodeToItem(node: FolderTreeNode): NodeItem {
     kind: "folder",
     name: node.name,
     mime: "inode/directory",
-    size: 0,
+    size: node.size ?? 0,
     version: 1,
     updatedAt: new Date().toISOString(),
     locked: node.locked,

@@ -1,4 +1,5 @@
 import { json } from "@/lib/http";
+import { fillFolderSizes } from "@/lib/folderSize";
 import { ancestorLocked, ensureRoot, listAll, nodePath, toPublic } from "@/lib/nodes";
 import { requireUser } from "@/lib/guard";
 import { collectGrantedNodes, listGrantedFiles, listGrantedTrees, resolveAccess } from "@/lib/grants";
@@ -47,5 +48,7 @@ export async function GET(request: Request) {
     if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
     return a.name.localeCompare(b.name, "pt");
   });
-  return json({ results: results.slice(0, 100) });
+  const listed = results.slice(0, 100);
+  await fillFolderSizes(auth.user.sessionId, listed);
+  return json({ results: listed });
 }

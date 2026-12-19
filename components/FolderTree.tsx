@@ -14,6 +14,7 @@ export type FolderTreeNode = {
   grantRoot?: boolean;
   permission?: "owner" | "read" | "edit";
   ownerName?: string;
+  size?: number;
   children: FolderTreeNode[];
 };
 
