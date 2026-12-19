@@ -111,7 +111,7 @@ export async function uploadPublicFile(user: AuthUser, request: Request, parentI
   let ownerId = user.id;
   let targetParent: string | null = parentId;
   if (parentId === "home") {
-    targetParent = null;
+    return corsJson({ error: "folder_only" }, 400);
   } else if (!parentId || parentId === root.id) {
     targetParent = root.id;
   } else {

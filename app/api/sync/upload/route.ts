@@ -18,14 +18,14 @@ export async function POST(request: Request) {
   if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
   let parentId: string;
   try {
-    parentId = (await ensureSyncFolders(auth.user.id, parts)).id;
+    parentId = (await ensureSyncFolders(auth.user.id, parts, auth.user.sessionId)).id;
   } catch (error) {
     if (error instanceof Error && error.message === "locked") return json({ error: "locked" }, 423);
     if (error instanceof Error && error.message === "not_folder") return json({ error: "not_folder" }, 400);
     throw error;
   }
   const parent = await getNode(parentId);
-  if (!parent || !(await parentSyncable(parent))) return json({ error: "locked" }, 423);
+  if (!parent || !(await parentSyncable(parent, auth.user.sessionId))) return json({ error: "locked" }, 423);
   const existing = await findChild(auth.user.id, parentId, name);
   if (existing && existing.kind !== "file") return json({ error: "exists" }, 409);
   try {

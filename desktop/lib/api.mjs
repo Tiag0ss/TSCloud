@@ -22,6 +22,22 @@ export async function snapshot(account, since = 0) {
   return res.json();
 }
 
+export async function unlockProtectedFolder(account, folderId, password) {
+  const res = await api(account, "/api/sync/unlock", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ folderId, password }),
+  });
+  if (res.status === 403) throw new Error("bad_password");
+  if (res.status === 429) throw new Error("too_many");
+  if (!res.ok) throw new Error("unlock");
+}
+
+export async function lockProtectedFolder(account, folderId) {
+  const res = await api(account, `/api/sync/unlock?folderId=${encodeURIComponent(folderId)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("unlock");
+}
+
 export async function downloadFile(account, id) {
   const res = await api(account, `/api/files/${id}?download=1`);
   if (res.status === 423) throw new Error("locked");

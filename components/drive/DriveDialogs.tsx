@@ -7,14 +7,20 @@ import { Input } from "@/components/ui/input";
 import { FileHistoryPanel } from "@/components/FileHistoryPanel";
 import { findAnyFolderPath, isFolderTreeNode, type FolderTreeNode } from "@/components/FolderTree";
 import { treeNodeToItem } from "@/components/drive/format";
+import { FILE_TYPES } from "@/components/drive/fileTypes";
 import { FolderStyleForm } from "@/components/drive/FolderStyleForm";
 import { ShareForm } from "@/components/drive/ShareForm";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
+import type { MessageKey } from "@/lib/i18n/messages";
 import { useI18n } from "@/lib/i18n/provider";
 
-function dialogTitle(kind: string | undefined, t: (key: "newFolder" | "newFile" | "rename" | "share" | "protect" | "delete" | "unlock" | "history" | "customizeFolder") => string) {
+function dialogTitle(dialog: DriveDialog | null, t: (key: MessageKey) => string) {
+  const kind = dialog?.kind;
   if (kind === "folder") return t("newFolder");
-  if (kind === "file") return t("newFile");
+  if (kind === "file") {
+    const type = FILE_TYPES.find((item) => item.ext === dialog?.ext);
+    return type ? t(type.label) : t("newFile");
+  }
   if (kind === "rename") return t("rename");
   if (kind === "share") return t("share");
   if (kind === "protect") return t("protect");
@@ -95,7 +101,7 @@ export function DriveDialogs({
       <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open) { onDialog(null); onStatus(""); } }}>
         <DialogContent className={dialog?.kind === "style" ? "sm:max-w-md" : undefined}>
           <DialogHeader>
-            <DialogTitle>{dialogTitle(dialog?.kind, t)}</DialogTitle>
+            <DialogTitle>{dialogTitle(dialog, t)}</DialogTitle>
           </DialogHeader>
           {!dialog ? null : dialog.kind === "share" ? (
             <ShareForm node={dialog.node!} onDone={() => onDialog(null)} />

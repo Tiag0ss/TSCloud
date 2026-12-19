@@ -4,9 +4,14 @@ import {
   Briefcase,
   Camera,
   Code,
+  FileArchive,
+  FileAudio,
+  FileCode,
   FileIcon,
+  FileImage,
   FileSpreadsheet,
   FileText,
+  FileVideoCamera,
   Film,
   Folder,
   Heart,
@@ -51,14 +56,35 @@ function FolderGlyph({ icon, color }: { icon?: string | null; color?: string | n
   }
 }
 
+function fileKind(name: string, mime = "") {
+  if (mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(name)) return "image";
+  if (mime.startsWith("video/") || /\.(mp4|webm|ogv|mov|mkv)$/i.test(name)) return "video";
+  if (mime.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac)$/i.test(name)) return "audio";
+  if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+  if (/\.(zip|rar|7z|tar|gz|tgz)$/i.test(name)) return "archive";
+  if (/\.(xlsx|xls|csv|ods)$/i.test(name)) return "sheet";
+  if (/\.(pptx|ppt|odp)$/i.test(name)) return "slides";
+  if (/\.(docx|doc|odt|txt|md|rtf)$/i.test(name)) return "text";
+  if (mime === "application/json" || mime.startsWith("text/") || /\.(json|js|ts|tsx|jsx|py|css|html|xml|yml|yaml|sh)$/i.test(name)) {
+    return /\.(json|js|ts|tsx|jsx|py|css|html|xml|yml|yaml|sh)$/i.test(name) ? "code" : "text";
+  }
+  return "file";
+}
+
 export function NodeGlyph({
   node,
 }: {
-  node: { kind: "folder" | "file"; name: string; color?: string | null; icon?: string | null };
+  node: { kind: "folder" | "file"; name: string; mime?: string; color?: string | null; icon?: string | null };
 }) {
   if (node.kind === "folder") return <FolderGlyph icon={node.icon} color={node.color} />;
-  if (/\.(xlsx|csv)$/i.test(node.name)) return <FileSpreadsheet className="size-4 text-primary" />;
-  if (/\.pptx$/i.test(node.name)) return <Presentation className="size-4 text-primary" />;
-  if (/\.(txt|md|json|docx)$/i.test(node.name)) return <FileText className="size-4 text-primary" />;
+  const kind = fileKind(node.name, node.mime);
+  if (kind === "image") return <FileImage className="size-4 text-primary" />;
+  if (kind === "video") return <FileVideoCamera className="size-4 text-primary" />;
+  if (kind === "audio") return <FileAudio className="size-4 text-primary" />;
+  if (kind === "pdf" || kind === "text") return <FileText className="size-4 text-primary" />;
+  if (kind === "archive") return <FileArchive className="size-4 text-primary" />;
+  if (kind === "sheet") return <FileSpreadsheet className="size-4 text-primary" />;
+  if (kind === "slides") return <Presentation className="size-4 text-primary" />;
+  if (kind === "code") return <FileCode className="size-4 text-primary" />;
   return <FileIcon className="size-4 text-muted-foreground" />;
 }

@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const parts = rel.split("/").filter(Boolean);
   if (!parts.length || parts.some((part) => badName(part))) return json({ error: "bad_name" }, 400);
   try {
-    const folder = await ensureSyncFolders(auth.user.id, parts);
+    const folder = await ensureSyncFolders(auth.user.id, parts, auth.user.sessionId);
     return json({ node: toPublic(folder, false) });
   } catch (error) {
     if (error instanceof Error && error.message === "locked") return json({ error: "locked" }, 423);

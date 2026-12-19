@@ -333,10 +333,13 @@ export function useDrive() {
   }
 
   async function createFile() {
-    if (!folderId || isVirtualFolder(folderId)) return;
+    if (!folderId || folderId === HOME_ID || isVirtualFolder(folderId)) return;
     let name = field.trim();
     if (!name) return;
-    if (!name.includes(".")) name = `${name}.txt`;
+    const ext = dialog?.ext;
+    if (ext) {
+      if (!name.toLowerCase().endsWith(ext)) name = `${name.replace(/\.[^.]+$/, "")}${ext}`;
+    } else if (!name.includes(".")) name = `${name}.txt`;
     const blank = /\.(docx|xlsx|pptx)$/i.test(name) ? "&blank=1" : "";
     const res = await fetch(
       `/api/files?parentId=${encodeURIComponent(folderId)}&name=${encodeURIComponent(name)}&create=1${blank}`,
@@ -350,11 +353,11 @@ export function useDrive() {
     setDialog(null);
     setField("");
     await load(folderId);
-    if (data.node) await openNode(data.node);
+    if (data.node) await startEdit(data.node);
   }
 
   async function uploadFiles(files: FileList | File[] | null) {
-    if (!files || !folderId || isVirtualFolder(folderId)) return;
+    if (!files || !folderId || folderId === HOME_ID || isVirtualFolder(folderId)) return;
     setBusy(true);
     setStatus("");
     for (const file of Array.from(files)) {

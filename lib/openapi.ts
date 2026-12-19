@@ -180,7 +180,7 @@ export function openApiSpec(origin: string) {
           summary: "Upload a file",
           security: [{ oauth2: ["files.write"] }],
           parameters: [
-            { name: "parentId", in: "query", schema: { type: "string" }, description: "Destination folder. Defaults to My files. Use home for the account root." },
+            { name: "parentId", in: "query", schema: { type: "string" }, description: "Destination folder. Defaults to My files. The account root accepts folders only." },
             { name: "name", in: "query", schema: { type: "string" }, description: "File name when sending the raw body." },
           ],
           requestBody: {

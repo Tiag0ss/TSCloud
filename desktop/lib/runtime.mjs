@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyAccountAccess } from "./access.mjs";
 import { protectCache, startDriveServer } from "./drive.mjs";
 import { loadState, syncOnce } from "./sync.mjs";
 
@@ -100,6 +101,7 @@ export function createRuntime(log = () => {}, onSync = () => {}) {
     async start(account) {
       if (running.has(account.id)) return;
       await protectCache();
+      await applyAccountAccess(account);
       if (account.mode === "folder") await startFolder(account);
       else await startDrive(account);
     },

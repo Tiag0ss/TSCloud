@@ -28,6 +28,11 @@ body { margin: 0; padding: 0 24px 24px; }
 .panel-window .notify { margin-top: 8px; }
 #history li { padding: 10px 12px; }
 #history-dialog { width: min(560px, 92vw); }
+.panel-window #protected-list { max-height: none; }
+#protected-list li { gap: 8px; }
+.access-form { display: grid; gap: 8px; margin-top: 4px; }
+.choice { display: flex; align-items: center; gap: 8px; color: #b7c3d0; }
+button.quiet { background: #243140; }
 .status, .hint { color: #b7c3d0; }
 .hint { margin: 0; font-size: 0.85rem; }
 button, input, select { font: inherit; }

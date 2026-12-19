@@ -7,6 +7,13 @@ contextBridge.exposeInMainWorld("tscloud", {
   remove: (id) => ipcRenderer.invoke("accounts:remove", id),
   start: (id) => ipcRenderer.invoke("accounts:start", id),
   stop: (id) => ipcRenderer.invoke("accounts:stop", id),
+  openProtected: (id) => ipcRenderer.invoke("protected:open", id),
+  protectedFolders: (id) => ipcRenderer.invoke("protected:list", id),
+  grantProtected: (payload) => ipcRenderer.invoke("protected:grant", payload),
+  dropProtected: (payload) => ipcRenderer.invoke("protected:drop", payload),
+  onProtected: (callback) => {
+    ipcRenderer.on("protected:changed", () => callback());
+  },
   defaultFolder: (username) => ipcRenderer.invoke("folder:default", username),
   chooseFolder: () => ipcRenderer.invoke("dialog:folder"),
   openFolder: (folder) => ipcRenderer.invoke("folder:open", folder),

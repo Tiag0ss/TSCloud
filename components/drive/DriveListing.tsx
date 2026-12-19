@@ -1,8 +1,16 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DriveListingRow } from "@/components/drive/DriveListingRow";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { DriveFolderMenu } from "@/components/drive/DriveFolderMenu";
+import { DriveListingTable } from "@/components/drive/DriveListingTable";
+import { sortNodes, type SortDir, type SortKey } from "@/components/drive/sort";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -22,6 +30,8 @@ export function DriveListing({
   onField,
   favoriteIds,
   onFavorite,
+  onNewFolder,
+  onNewFile,
 }: {
   username: string;
   dragging: boolean;
@@ -38,10 +48,39 @@ export function DriveListing({
   onField: (value: string) => void;
   favoriteIds: Set<string>;
   onFavorite: (node: NodeItem) => void;
+  onNewFolder: () => void;
+  onNewFile: (ext: string) => void;
 }) {
   const { t } = useI18n();
-  return (
-    <div className={`mx-4 mb-4 flex-1 overflow-hidden rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`}>
+  const [sortKey, setSortKey] = useState<SortKey>("name");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const rows = useMemo(
+    () => sortNodes(visible, sortKey === "location" && !searchingAll ? "name" : sortKey, sortDir, username, t("root")),
+    [visible, sortKey, sortDir, searchingAll, username, t],
+  );
+  const canCreate = Boolean(
+    folder &&
+    !folder.locked &&
+    folder.access !== "read" &&
+    !favoritesView &&
+    !sharedView &&
+    !searchingAll,
+  );
+  const canCreateFiles = canCreate && !folder?.home && folder?.id !== "home";
+  const showFolderMenu = Boolean(
+    canCreate || (!searchingAll && folder && !folder.home && folder.id !== "home" && folder.id !== "favorites" && folder.id !== "shared"),
+  );
+
+  function onSort(column: SortKey) {
+    if (sortKey === column) setSortDir((current) => (current === "asc" ? "desc" : "asc"));
+    else {
+      setSortKey(column);
+      setSortDir("asc");
+    }
+  }
+
+  const body = (
+    <>
       {dragging ? <p className="border-b px-4 py-2 text-sm text-muted-foreground">{t("dropHint")}</p> : null}
       {searching ? (
         <div className="px-5 py-12 text-center">
@@ -56,44 +95,54 @@ export function DriveListing({
       ) : visible.length === 0 ? (
         <div className="px-5 py-12 text-center">
           <p className="font-medium">{searchingAll ? t("noResults") : favoritesView ? t("favoritesEmpty") : sharedView ? t("sharedEmpty") : t("empty")}</p>
-          {!searchingAll && !favoritesView && !sharedView ? <p className="mt-1 text-sm text-muted-foreground">{t("emptyHint")}</p> : null}
+          {!searchingAll && !favoritesView && !sharedView ? <p className="mt-1 text-sm text-muted-foreground">{folder?.home || folder?.id === "home" ? t("emptyRootHint") : t("emptyHint")}</p> : null}
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="w-10 px-2 py-2 font-medium">
-                  <span className="sr-only">{t("favorites")}</span>
-                </th>
-                <th className="px-4 py-2 font-medium">{t("name")}</th>
-                {searchingAll ? <th className="hidden px-4 py-2 font-medium sm:table-cell">{t("location")}</th> : null}
-                <th className="hidden px-4 py-2 font-medium sm:table-cell">{t("owner")}</th>
-                <th className="hidden px-4 py-2 font-medium sm:table-cell">{t("modified")}</th>
-                <th className="hidden px-4 py-2 font-medium md:table-cell">{t("size")}</th>
-                <th className="px-4 py-2 text-right font-medium">{t("actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((node) => (
-                <DriveListingRow
-                  key={node.id}
-                  node={node}
-                  username={username}
-                  searchingAll={searchingAll}
-                  favorite={favoriteIds.has(node.id)}
-                  onOpen={onOpen}
-                  onEdit={onEdit}
-                  onHistory={onHistory}
-                  onDialog={onDialog}
-                  onField={onField}
-                  onFavorite={onFavorite}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DriveListingTable
+          username={username}
+          searchingAll={searchingAll}
+          rows={rows}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          favoriteIds={favoriteIds}
+          onSort={onSort}
+          onOpen={onOpen}
+          onEdit={onEdit}
+          onHistory={onHistory}
+          onDialog={onDialog}
+          onField={onField}
+          onFavorite={onFavorite}
+        />
       )}
-    </div>
+    </>
+  );
+
+  const cardClass = `mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
+
+  if (!showFolderMenu) {
+    return <div className={cardClass}>{body}</div>;
+  }
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={<div className={cardClass} />}>
+        {body}
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <DriveFolderMenu
+          folder={folder}
+          favorite={Boolean(folder && favoriteIds.has(folder.id))}
+          canCreate={canCreate}
+          canCreateFiles={canCreateFiles}
+          onEdit={onEdit}
+          onHistory={onHistory}
+          onDialog={onDialog}
+          onField={onField}
+          onFavorite={onFavorite}
+          onNewFolder={onNewFolder}
+          onNewFile={onNewFile}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

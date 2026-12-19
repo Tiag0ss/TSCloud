@@ -63,7 +63,7 @@ If ONLYOFFICE runs in Docker and the app runs on the host, use `APP_INTERNAL_URL
 
 ## Sync
 
-The desktop client is an AppImage on Linux and an installer on Windows. It can keep several accounts, each in its own folder. The default mode mounts a virtual drive, similar to SeaDrive: files appear in the file manager and are downloaded when opened. A plain synced folder is also available. Password-protected folders are skipped in this version.
+The desktop client is an AppImage on Linux and an installer on Windows. It can keep several accounts, each in its own folder. The default mode mounts a virtual drive, similar to SeaDrive: files appear in the file manager and are downloaded when opened. A plain synced folder is also available. Password-protected folders stay out of sync until that account grants access. The password can be kept so the folder always syncs, or used only for the current session. Temporary access ends when the app restarts, and the tray can revoke it sooner.
 
 Build the Linux AppImage on a Linux machine with libfuse development files:
 

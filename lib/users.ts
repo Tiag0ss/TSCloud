@@ -170,6 +170,7 @@ export async function setUserPassword(id: string, passwordHash: string) {
 export async function deleteUserRow(id: string) {
   await migrate();
   await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+  await execute("DELETE FROM device_unlocks WHERE device_id IN (SELECT id FROM devices WHERE user_id = ?)", [id]);
   await execute("DELETE FROM devices WHERE user_id = ?", [id]);
   await execute("DELETE FROM activity WHERE owner_id = ?", [id]);
   await execute("DELETE FROM changes WHERE owner_id = ?", [id]);

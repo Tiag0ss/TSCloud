@@ -3,7 +3,15 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from "electron";
-import { login } from "../lib/api.mjs";
+import {
+  applyAccountAccess,
+  clearSessionAccess,
+  hasSessionAccess,
+  releaseAccountSession,
+  sessionItems,
+  setSessionAccess,
+} from "../lib/access.mjs";
+import { lockProtectedFolder, login, unlockProtectedFolder } from "../lib/api.mjs";
 import { loadAccounts, saveAccounts } from "../lib/config.mjs";
 import { addHistory, loadHistory } from "../lib/history.mjs";
 import { defaultFolder, folderName } from "../lib/paths.mjs";
@@ -15,6 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let windowRef = null;
 let optionsWindow = null;
 const historyWindows = new Map();
+const protectedWindows = new Map();
 let tray = null;
 let quitting = false;
 let stopped = false;
@@ -201,6 +210,28 @@ function openAccountHistory(id) {
   void win.loadFile(path.join(here, "../ui/history.html"), { query: { account: id } });
 }
 
+function openProtected(id) {
+  const existing = protectedWindows.get(id);
+  if (existing && !existing.isDestroyed()) {
+    existing.show();
+    existing.focus();
+    return;
+  }
+  const win = panelWindow(560, 620);
+  protectedWindows.set(id, win);
+  win.on("closed", () => {
+    if (protectedWindows.get(id) === win) protectedWindows.delete(id);
+  });
+  revealPanel(win);
+  void win.loadFile(path.join(here, "../ui/protected.html"), { query: { account: id } });
+}
+
+function notifyProtectedChanged() {
+  for (const target of protectedWindows.values()) {
+    if (!target.isDestroyed()) target.webContents.send("protected:changed");
+  }
+}
+
 function openOptions() {
   if (optionsWindow && !optionsWindow.isDestroyed()) {
     optionsWindow.show();
@@ -243,6 +274,18 @@ async function trayMenu() {
           label: translate(locale, "menuHistory"),
           click: () => openAccountHistory(account.id),
         },
+        {
+          label: translate(locale, "protectedFolders"),
+          click: () => openProtected(account.id),
+        },
+        ...(hasSessionAccess(account.id)
+          ? [{
+              label: translate(locale, "protectedRevokeSession"),
+              click: () => {
+                void revokeSessionAccess(account.id);
+              },
+            }]
+          : []),
       ],
     });
   }
@@ -283,6 +326,9 @@ function localePayload() {
         "active", "stopped", "start", "stop", "openFolder", "remove", "language", "menuAccount", "menuHistory", "menuOptions", "minimize", "maximize", "restore", "closeWindow",
         "history", "historyEmpty", "notifications", "syncDownload", "syncUpload", "syncDelete", "syncConflict", "quit", "loadFailed", "need_fields",
         "name_taken", "folder_taken", "login_failed", "not_found", "start_failed", "missing_helper", "mount_failed",
+        "protectedFolders", "protectedLead", "protectedEmpty", "protectedLocked", "protectedAsk", "protectedAlways",
+        "protectedSession", "protectedAlwaysOn", "protectedSessionOn", "protectedRevoke", "protectedRevokeSession",
+        "protectedStopAlways", "protectedConfirm", "folderPassword", "bad_password", "too_many", "unlock_failed", "sync",
       ].map((key) => [key, translate(locale, key)]),
     ),
   };
@@ -350,7 +396,7 @@ ipcMain.handle("accounts:add", async (_event, payload) => {
     const accounts = await loadAccounts();
     if (accounts.some((account) => (account.name || account.username) === name)) return { error: "name_taken" };
     if (accounts.some((account) => account.folder === folder)) return { error: "folder_taken" };
-    const account = { id: randomUUID(), name, server, username, token: session.token, folder, mode };
+    const account = { id: randomUUID(), name, server, username, token: session.token, folder, mode, folderUnlocks: [] };
     accounts.push(account);
     await saveAccounts(accounts);
     await runtime.start(account);
@@ -408,6 +454,8 @@ ipcMain.handle("accounts:update", async (_event, payload) => {
 });
 
 ipcMain.handle("accounts:remove", async (_event, id) => {
+  const account = (await loadAccounts()).find((item) => item.id === id);
+  if (account) await releaseAccountSession(account);
   await runtime.stop(String(id || ""));
   const accounts = (await loadAccounts()).filter((account) => account.id !== id);
   await saveAccounts(accounts);
@@ -432,6 +480,123 @@ ipcMain.handle("accounts:start", async (_event, id) => {
 ipcMain.handle("accounts:stop", async (_event, id) => {
   await runtime.stop(String(id || ""));
   await refreshTray();
+  return { ok: true };
+});
+
+async function restartAccount(account) {
+  const wasRunning = runtime.status().some((item) => item.id === account.id);
+  if (wasRunning) await runtime.stop(account.id);
+  if (wasRunning) await runtime.start(account);
+  await refreshTray();
+  notifyAccountsChanged();
+  notifyProtectedChanged();
+}
+
+async function revokeSessionAccess(accountId) {
+  const account = (await loadAccounts()).find((item) => item.id === accountId);
+  if (!account) return { error: "not_found" };
+  await releaseAccountSession(account);
+  try {
+    if (runtime.status().some((item) => item.id === account.id)) await restartAccount(account);
+    else {
+      await applyAccountAccess(account);
+      await refreshTray();
+      notifyProtectedChanged();
+    }
+  } catch {
+    return { error: "start_failed" };
+  }
+  return { ok: true };
+}
+
+ipcMain.handle("protected:open", async (_event, id) => {
+  const accountId = String(id || "");
+  const account = (await loadAccounts()).find((item) => item.id === accountId);
+  if (!account) return { error: "not_found" };
+  openProtected(accountId);
+  return { ok: true };
+});
+
+ipcMain.handle("protected:list", async (_event, id) => {
+  const account = (await loadAccounts()).find((item) => item.id === String(id || ""));
+  if (!account) return { error: "not_found" };
+  try {
+    const folders = await applyAccountAccess(account);
+    const saved = new Set((account.folderUnlocks || []).map((item) => item.id));
+    const session = new Set(sessionItems(account.id).map((item) => item.id));
+    return {
+      folders: folders.map((item) => ({
+        id: item.id,
+        path: item.path,
+        access: saved.has(item.id) ? "always" : session.has(item.id) ? "session" : "none",
+        unlocked: Boolean(item.unlocked),
+      })),
+    };
+  } catch {
+    return { error: "sync" };
+  }
+});
+
+ipcMain.handle("protected:grant", async (_event, payload) => {
+  const id = String(payload?.id || "");
+  const folderId = String(payload?.folderId || "");
+  const password = String(payload?.password || "");
+  const persist = payload?.persist === true;
+  if (!id || !folderId || !password) return { error: "need_fields" };
+  const accounts = await loadAccounts();
+  const index = accounts.findIndex((item) => item.id === id);
+  if (index < 0) return { error: "not_found" };
+  try {
+    await unlockProtectedFolder(accounts[index], folderId, password);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    return { error: code === "bad_password" || code === "too_many" ? code : "unlock_failed" };
+  }
+  if (persist) {
+    clearSessionAccess(id, folderId);
+    const unlocks = (accounts[index].folderUnlocks || []).filter((item) => item.id !== folderId);
+    unlocks.push({ id: folderId, password });
+    accounts[index] = { ...accounts[index], folderUnlocks: unlocks };
+    await saveAccounts(accounts);
+  } else {
+    setSessionAccess(id, folderId, password);
+    accounts[index] = {
+      ...accounts[index],
+      folderUnlocks: (accounts[index].folderUnlocks || []).filter((item) => item.id !== folderId),
+    };
+    await saveAccounts(accounts);
+  }
+  try {
+    await restartAccount(accounts[index]);
+  } catch {
+    return { error: "start_failed" };
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("protected:drop", async (_event, payload) => {
+  const id = String(payload?.id || "");
+  const folderId = String(payload?.folderId || "");
+  if (!id || !folderId) return { error: "need_fields" };
+  const accounts = await loadAccounts();
+  const index = accounts.findIndex((item) => item.id === id);
+  if (index < 0) return { error: "not_found" };
+  try {
+    await lockProtectedFolder(accounts[index], folderId);
+  } catch {
+    return { error: "unlock_failed" };
+  }
+  clearSessionAccess(id, folderId);
+  accounts[index] = {
+    ...accounts[index],
+    folderUnlocks: (accounts[index].folderUnlocks || []).filter((item) => item.id !== folderId),
+  };
+  await saveAccounts(accounts);
+  try {
+    await restartAccount(accounts[index]);
+  } catch {
+    return { error: "start_failed" };
+  }
   return { ok: true };
 });
 
@@ -541,8 +706,13 @@ app.on("before-quit", (event) => {
   quitting = true;
   if (stopped) return;
   event.preventDefault();
-  runtime.stopAll().finally(() => {
-    stopped = true;
-    app.quit();
-  });
+  loadAccounts()
+    .then(async (accounts) => {
+      for (const account of accounts) await releaseAccountSession(account);
+      await runtime.stopAll();
+    })
+    .finally(() => {
+      stopped = true;
+      app.quit();
+    });
 });

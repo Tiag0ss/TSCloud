@@ -96,6 +96,14 @@ async function runMigrate() {
     )
   `);
   await execute(`
+    CREATE TABLE IF NOT EXISTS device_unlocks (
+      device_id CHAR(36) NOT NULL,
+      folder_id CHAR(36) NOT NULL,
+      password_hash VARCHAR(255) NOT NULL,
+      PRIMARY KEY (device_id, folder_id)
+    )
+  `);
+  await execute(`
     CREATE TABLE IF NOT EXISTS share_links (
       token CHAR(64) PRIMARY KEY,
       node_id CHAR(36) NOT NULL,

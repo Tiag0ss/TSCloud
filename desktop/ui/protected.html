@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <title>TSCloud</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body class="panel-window">
+    <nav class="menubar" aria-label="TSCloud">
+      <strong class="panel-title" data-i18n="protectedFolders">Pastas protegidas</strong>
+      <div class="window-controls">
+        <button type="button" id="win-close" class="close" data-i18n-label="closeWindow" aria-label="Fechar" title="Fechar">×</button>
+      </div>
+    </nav>
+    <p class="meta" id="account-name"></p>
+    <p class="hint" data-i18n="protectedLead">Algumas pastas podem sincronizar sempre. Outras ficam disponíveis só nesta sessão.</p>
+    <p id="status" class="status" role="status"></p>
+    <ul id="protected-list"></ul>
+    <script src="./protected.js"></script>
+  </body>
+</html>

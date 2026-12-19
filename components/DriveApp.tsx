@@ -33,14 +33,14 @@ export function DriveApp({
       className="flex min-h-screen bg-background"
       onDragOver={(event) => {
         event.preventDefault();
-        if (adminView) return;
+        if (adminView || drive.folder?.home || drive.folderId === "home") return;
         drive.setDragging(true);
       }}
       onDragLeave={() => drive.setDragging(false)}
       onDrop={(event) => {
         event.preventDefault();
         drive.setDragging(false);
-        if (adminView || drive.folder?.access === "read") return;
+        if (adminView || drive.folder?.access === "read" || drive.folder?.home || drive.folderId === "home") return;
         void drive.uploadFiles(event.dataTransfer.files);
       }}
     >
@@ -86,8 +86,9 @@ export function DriveApp({
             <DriveToolbar
               busy={drive.busy}
               readOnly={drive.folder?.access === "read" || drive.folderId === "favorites" || drive.folderId === "shared"}
+              foldersOnly={Boolean(drive.folder?.home || drive.folderId === "home")}
               onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
-              onNewFile={() => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file" }); }}
+              onNewFile={(ext) => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file", ext }); }}
               onUpload={(files) => void drive.uploadFiles(files)}
             />
             {drive.status ? <p className="px-4 pb-2 text-sm text-destructive md:px-6">{drive.status}</p> : null}
@@ -107,6 +108,8 @@ export function DriveApp({
               onField={drive.setField}
               favoriteIds={drive.favoriteIds}
               onFavorite={(node) => void drive.toggleFavorite(node)}
+              onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
+              onNewFile={(ext) => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file", ext }); }}
             />
           </>
         )}

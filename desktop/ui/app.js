@@ -8,7 +8,6 @@ const historyDialog = document.getElementById("history-dialog");
 const historyAccount = document.getElementById("history-account");
 const optionsDialog = document.getElementById("options-dialog");
 const notifications = document.getElementById("notifications");
-
 let locale = "pt";
 let messages = {};
 
@@ -138,7 +137,11 @@ async function render() {
     edit.type = "button";
     edit.textContent = t("edit");
     edit.onclick = () => openAccountDialog(account);
-    actions.append(toggle, open, historyButton, edit, remove);
+    const locked = document.createElement("button");
+    locked.type = "button";
+    locked.textContent = t("protectedFolders");
+    locked.onclick = () => window.tscloud.openProtected(account.id);
+    actions.append(toggle, open, historyButton, edit, locked, remove);
     item.append(title, meta, state, actions);
     list.append(item);
   }

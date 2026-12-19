@@ -126,7 +126,33 @@ export async function isUnlocked(sessionId: string, folderId: string) {
     "SELECT folder_id FROM folder_unlocks WHERE session_id = ? AND folder_id = ? AND expires_at > NOW()",
     [sessionId, folderId],
   );
-  return rows.length > 0;
+  if (rows.length > 0) return true;
+  const deviceRows = await query<RowDataPacket[]>(
+    `SELECT d.password_hash AS stored_hash, n.password_hash AS folder_hash
+     FROM device_unlocks d
+     JOIN nodes n ON n.id = d.folder_id
+     WHERE d.device_id = ? AND d.folder_id = ?`,
+    [sessionId, folderId],
+  );
+  const row = deviceRows[0];
+  return Boolean(row?.folder_hash) && row.stored_hash === row.folder_hash;
+}
+
+export async function unlockDeviceFolder(deviceId: string, folder: NodeRow, password: string) {
+  if (!folder.passwordHash) return true;
+  const ok = await verifyPassword(password, folder.passwordHash);
+  if (!ok) return false;
+  await execute(
+    `INSERT INTO device_unlocks (device_id, folder_id, password_hash)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)`,
+    [deviceId, folder.id, folder.passwordHash],
+  );
+  return true;
+}
+
+export async function lockDeviceFolder(deviceId: string, folderId: string) {
+  await execute("DELETE FROM device_unlocks WHERE device_id = ? AND folder_id = ?", [deviceId, folderId]);
 }
 
 export async function unlockFolder(sessionId: string, folder: NodeRow, password: string) {
