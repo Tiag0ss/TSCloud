@@ -1,0 +1,52 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: tscloud
+      MYSQL_USER: tscloud
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 20
+
+  onlyoffice:
+    image: onlyoffice/documentserver
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET}
+    ports:
+      - "127.0.0.1:8088:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  app:
+    build: .
+    ports:
+      - "43127:43127"
+    environment:
+      DB_HOST: mysql
+      DB_USER: tscloud
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: tscloud
+      DATA_DIR: /data/files
+      MASTER_KEY_PATH: /keys/master.key
+      ONLYOFFICE_URL: http://127.0.0.1:8088
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET}
+      APP_INTERNAL_URL: http://app:43127
+    volumes:
+      - cloud-data:/data
+      - cloud-keys:/keys
+    depends_on:
+      mysql:
+        condition: service_healthy
+      onlyoffice:
+        condition: service_started
+
+volumes:
+  mysql-data:
+  cloud-data:
+  cloud-keys:
