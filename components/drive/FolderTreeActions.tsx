@@ -39,6 +39,9 @@ export function FolderTreeActions({
         <Item onClick={() => onAction("style", node)}>{t("customizeFolder")}</Item>
       )}
       {isRoot || !canMutate ? null : (
+        <Item onClick={() => onAction("move", node)}>{t("move")}</Item>
+      )}
+      {isRoot || !canMutate ? null : (
         <Item onClick={() => onAction("rename", node)}>{t("rename")}</Item>
       )}
       {ownerActions ? (

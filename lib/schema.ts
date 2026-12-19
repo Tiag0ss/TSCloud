@@ -169,6 +169,9 @@ async function runMigrate() {
   await addColumn("users", "email", "email VARCHAR(255) NULL UNIQUE");
   await addColumn("nodes", "folder_color", "folder_color VARCHAR(16) NULL");
   await addColumn("nodes", "folder_icon", "folder_icon VARCHAR(32) NULL");
+  await addColumn("nodes", "trashed_at", "trashed_at DATETIME NULL");
+  await addColumn("users", "quota_bytes", "quota_bytes BIGINT NULL");
+  await addColumn("share_links", "expires_at", "expires_at DATETIME NULL");
   await execute(`
     CREATE TABLE IF NOT EXISTS favorites (
       user_id CHAR(36) NOT NULL,
@@ -251,6 +254,10 @@ async function runMigrate() {
   await execute(
     "INSERT IGNORE INTO app_settings (name, value) VALUES (?, ?)",
     ["history_content_days", "30"],
+  );
+  await execute(
+    "INSERT IGNORE INTO app_settings (name, value) VALUES (?, ?)",
+    ["share_link_days", "0"],
   );
   const admins = await query<RowDataPacket[]>("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
   if (!admins[0]) {

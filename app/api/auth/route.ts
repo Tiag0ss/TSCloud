@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
 import { migrate } from "@/lib/schema";
 import { createSession, currentUser, destroySession } from "@/lib/session";
-import { countUsers, emailTaken, findUserById, findUserByLogin, insertUser, setUserEmail, usernameTaken } from "@/lib/users";
+import { countUsers, emailTaken, findUserById, findUserByLogin, insertUser, setUserEmail, setUserPassword, usernameTaken, userStorageBytes } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
 function publicUser(user: { id: string; username: string; role: "user" | "admin"; email: string | null }) {
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   if (!user) return json({ user: null });
   const record = await findUserById(user.id);
   if (!record) return json({ user: null });
-  return json({ user: publicUser(record) });
+  return json({ user: { ...publicUser(record), storageBytes: await userStorageBytes(record.id), quotaBytes: record.quotaBytes } });
 }
 
 export async function POST(request: Request) {
@@ -55,6 +55,24 @@ export async function POST(request: Request) {
     if (await emailTaken(email, record.id)) return json({ error: "email_taken" }, 409);
     await setUserEmail(record.id, email);
     return json({ user: publicUser({ ...record, email }) });
+  }
+  if (action === "password") {
+    const auth = await requireUser(request);
+    if ("error" in auth) return auth.error;
+    const record = await findUserById(auth.user.id);
+    if (!record) return json({ error: "unauthorized" }, 401);
+    const currentPassword = readString(body.currentPassword) ?? "";
+    const nextPassword = readString(body.password) ?? "";
+    if (nextPassword.length < 8 || nextPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
+    const attemptKey = `${clientAddress(request)}:password:${record.id}`;
+    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    if (!(await verifyPassword(currentPassword, record.passwordHash))) {
+      noteFailure(attemptKey);
+      return json({ error: "credentials" }, 401);
+    }
+    clearFailures(attemptKey);
+    await setUserPassword(record.id, await hashPassword(nextPassword), auth.user.sessionId);
+    return json({ ok: true });
   }
   const username = readString(body.username)?.trim() ?? "";
   const password = readString(body.password) ?? "";

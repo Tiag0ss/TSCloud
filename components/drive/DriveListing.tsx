@@ -17,10 +17,13 @@ import { useI18n } from "@/lib/i18n/provider";
 export function DriveListing({
   username,
   dragging,
+  fileDrag = false,
   searching,
   searchingAll,
   favoritesView = false,
   sharedView = false,
+  trashView = false,
+  canDrag = false,
   folder,
   visible,
   onOpen,
@@ -36,13 +39,20 @@ export function DriveListing({
   onToggleAll,
   onNewFolder,
   onNewFile,
+  onMoveInto,
+  onDropFiles,
+  onRestore,
+  onPurge,
 }: {
   username: string;
   dragging: boolean;
+  fileDrag?: boolean;
   searching: boolean;
   searchingAll: boolean;
   favoritesView?: boolean;
   sharedView?: boolean;
+  trashView?: boolean;
+  canDrag?: boolean;
   folder: NodeItem | null;
   visible: NodeItem[];
   onOpen: (node: NodeItem) => void;
@@ -58,6 +68,10 @@ export function DriveListing({
   onToggleAll: () => void;
   onNewFolder: () => void;
   onNewFile: (ext: string) => void;
+  onMoveInto?: (ids: string[], folder: NodeItem) => void;
+  onDropFiles?: (files: FileList, folder: NodeItem) => void;
+  onRestore?: (node: NodeItem) => void;
+  onPurge?: (node: NodeItem) => void;
 }) {
   const { t } = useI18n();
   const [sortKey, setSortKey] = useState<SortKey>("name");
@@ -72,11 +86,12 @@ export function DriveListing({
     folder.access !== "read" &&
     !favoritesView &&
     !sharedView &&
+    !trashView &&
     !searchingAll,
   );
   const canCreateFiles = canCreate && !folder?.home && folder?.id !== "home";
   const showFolderMenu = Boolean(
-    canCreate || (!searchingAll && folder && !folder.home && folder.id !== "home" && folder.id !== "favorites" && folder.id !== "shared"),
+    canCreate || (!searchingAll && folder && !folder.home && folder.id !== "home" && folder.id !== "favorites" && folder.id !== "shared" && folder.id !== "trash"),
   );
 
   function onSort(column: SortKey) {
@@ -89,7 +104,11 @@ export function DriveListing({
 
   const body = (
     <>
-      {dragging ? <p className="border-b px-4 py-2 text-sm text-muted-foreground">{t("dropHint")}</p> : null}
+      {fileDrag ? (
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
+          <p className="rounded-full border bg-card px-4 py-1.5 text-sm text-muted-foreground shadow-sm">{t("dropHint")}</p>
+        </div>
+      ) : null}
       {searching ? (
         <div className="px-5 py-12 text-center">
           <p className="text-sm text-muted-foreground">{t("loading")}</p>
@@ -102,13 +121,15 @@ export function DriveListing({
         </div>
       ) : visible.length === 0 ? (
         <div className="px-5 py-12 text-center">
-          <p className="font-medium">{searchingAll ? t("noResults") : favoritesView ? t("favoritesEmpty") : sharedView ? t("sharedEmpty") : t("empty")}</p>
-          {!searchingAll && !favoritesView && !sharedView ? <p className="mt-1 text-sm text-muted-foreground">{folder?.home || folder?.id === "home" ? t("emptyRootHint") : t("emptyHint")}</p> : null}
+          <p className="font-medium">{searchingAll ? t("noResults") : favoritesView ? t("favoritesEmpty") : sharedView ? t("sharedEmpty") : trashView ? t("trashEmpty") : t("empty")}</p>
+          {!searchingAll && !favoritesView && !sharedView && !trashView ? <p className="mt-1 text-sm text-muted-foreground">{folder?.home || folder?.id === "home" ? t("emptyRootHint") : t("emptyHint")}</p> : null}
         </div>
       ) : (
         <DriveListingTable
           username={username}
           searchingAll={searchingAll}
+          trashView={trashView}
+          canDrag={canDrag}
           rows={rows}
           sortKey={sortKey}
           sortDir={sortDir}
@@ -124,12 +145,16 @@ export function DriveListing({
           onField={onField}
           onFavorite={onFavorite}
           onDownload={onDownload}
+          onMoveInto={onMoveInto}
+          onDropFiles={onDropFiles}
+          onRestore={onRestore}
+          onPurge={onPurge}
         />
       )}
     </>
   );
 
-  const cardClass = `mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
+  const cardClass = `relative mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
 
   if (!showFolderMenu) {
     return <div className={cardClass}>{body}</div>;

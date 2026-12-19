@@ -32,7 +32,7 @@ export async function requireAdmin(request: Request) {
 
 export async function requireOwnedNode(user: AuthUser, id: string) {
   const node = await getNode(id);
-  if (!node || node.ownerId !== user.id) return { error: json({ error: "not_found" }, 404) };
+  if (!node || node.ownerId !== user.id || node.trashedAt) return { error: json({ error: "not_found" }, 404) };
   const locked = await ancestorLocked(user.sessionId, node);
   if (locked && locked.id !== node.id) return { error: json({ error: "locked", folderId: locked.id }, 423) };
   if (locked && locked.id === node.id && node.kind === "folder") {
@@ -43,7 +43,7 @@ export async function requireOwnedNode(user: AuthUser, id: string) {
 
 export async function requireAccessibleNode(user: AuthUser, id: string, need: "read" | "write" = "read") {
   const node = await getNode(id);
-  if (!node) return { error: json({ error: "not_found" }, 404) };
+  if (!node || node.trashedAt) return { error: json({ error: "not_found" }, 404) };
   const access = await resolveAccess(user.id, node);
   if (!access) return { error: json({ error: "not_found" }, 404) };
   if (need === "write" && access === "read") return { error: json({ error: "forbidden" }, 403) };

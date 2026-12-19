@@ -24,6 +24,7 @@ import {
   type ActivityAction,
 } from "./history";
 import { FOLDER_UNLOCK_IDLE_MINUTES } from "./config";
+import { assertQuota } from "./quota";
 import { hashPassword, verifyPassword } from "./password";
 import { migrate } from "./schema";
 
@@ -44,6 +45,7 @@ export type NodeRow = {
   color: string | null;
   icon: string | null;
   updatedAt: string;
+  trashedAt: string | null;
 };
 
 export type PublicNode = {
@@ -77,6 +79,7 @@ async function mapRow(row: RowDataPacket): Promise<NodeRow> {
     color: row.folder_color ?? null,
     icon: row.folder_icon ?? null,
     updatedAt: new Date(row.updated_at).toISOString(),
+    trashedAt: row.trashed_at ? new Date(row.trashed_at).toISOString() : null,
   };
 }
 
@@ -107,9 +110,10 @@ export async function ensureRoot(userId: string) {
   return (await getNode(id))!;
 }
 
-export async function listTopLevel(ownerId: string) {
+export async function listTopLevel(ownerId: string, includeTrashed = false) {
+  const trash = includeTrashed ? "" : " AND trashed_at IS NULL";
   const rows = await query<RowDataPacket[]>(
-    "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL",
+    `SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL${trash}`,
     [ownerId],
   );
   const nodes = await Promise.all(rows.map(mapRow));
@@ -211,10 +215,11 @@ export async function ancestorLocked(sessionId: string, node: NodeRow) {
   return null;
 }
 
-export async function listChildren(ownerId: string, parentId: string | null) {
+export async function listChildren(ownerId: string, parentId: string | null, includeTrashed = false) {
+  const trash = includeTrashed ? "" : " AND trashed_at IS NULL";
   const rows = parentId
-    ? await query<RowDataPacket[]>("SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ?", [ownerId, parentId])
-    : await query<RowDataPacket[]>("SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL", [ownerId]);
+    ? await query<RowDataPacket[]>(`SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ?${trash}`, [ownerId, parentId])
+    : await query<RowDataPacket[]>(`SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL${trash}`, [ownerId]);
   const nodes = await Promise.all(rows.map(mapRow));
   nodes.sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
@@ -240,7 +245,7 @@ export function toPublic(node: NodeRow, locked: boolean): PublicNode {
   };
 }
 
-async function recordChange(ownerId: string, nodeId: string, action: string) {
+export async function recordChange(ownerId: string, nodeId: string, action: string) {
   await execute("INSERT INTO changes (owner_id, node_id, action, created_at) VALUES (?, ?, ?, NOW())", [
     ownerId,
     nodeId,
@@ -264,6 +269,10 @@ export async function noteShare(node: NodeRow) {
   await note(node, "share");
 }
 
+export async function noteDelete(node: NodeRow) {
+  await note(node, "delete");
+}
+
 export async function createFolder(ownerId: string, parentId: string | null, name: string) {
   const id = randomUUID();
   await execute(
@@ -281,11 +290,11 @@ export async function findChild(ownerId: string, parentId: string | null, name: 
   const hash = await nameHash(parentId, name);
   const rows = parentId
     ? await query<RowDataPacket[]>(
-        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ? AND name_hash = ?",
+        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ? AND name_hash = ? AND trashed_at IS NULL",
         [ownerId, parentId, hash],
       )
     : await query<RowDataPacket[]>(
-        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL AND name_hash = ?",
+        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL AND name_hash = ? AND trashed_at IS NULL",
         [ownerId, hash],
       );
   if (!rows[0]) return null;
@@ -320,7 +329,17 @@ export async function renameNode(node: NodeRow, name: string) {
   if (fresh) await note(fresh, "rename");
 }
 
-export async function moveNode(node: NodeRow, parentId: string) {
+export async function isInsideFolder(folderId: string, nodeId: string) {
+  let current = await getNode(nodeId);
+  while (current) {
+    if (current.id === folderId) return true;
+    if (!current.parentId) return false;
+    current = await getNode(current.parentId);
+  }
+  return false;
+}
+
+export async function moveNode(node: NodeRow, parentId: string | null) {
   await execute("UPDATE nodes SET parent_id = ?, name_hash = ?, updated_at = NOW() WHERE id = ?", [
     parentId,
     await nameHash(parentId, node.name),
@@ -334,7 +353,7 @@ export async function moveNode(node: NodeRow, parentId: string) {
 async function collectTree(node: NodeRow): Promise<NodeRow[]> {
   const out = [node];
   if (node.kind === "folder") {
-    const children = await listChildren(node.ownerId, node.id);
+    const children = await listChildren(node.ownerId, node.id, true);
     for (const child of children) out.push(...(await collectTree(child)));
   }
   return out;
@@ -370,6 +389,12 @@ export async function writeFileNode(opts: {
   const id = opts.existing?.id ?? randomUUID();
   const tmpId = `${id}.${randomUUID()}`;
   const written = await encryptToFile(blobPath(tmpId), fileKey, opts.source);
+  try {
+    await assertQuota(opts.ownerId, written.size - (opts.existing?.size ?? 0));
+  } catch (error) {
+    await unlink(blobPath(tmpId)).catch(() => undefined);
+    throw error;
+  }
   const { rename } = await import("node:fs/promises");
   const { mkdir } = await import("node:fs/promises");
   const dest = blobPath(id);
@@ -415,6 +440,7 @@ export async function restoreOwnedVersion(node: NodeRow, versionId: string) {
   if (node.kind !== "file" || versionId === "current") return null;
   const version = await getFileVersion(node.ownerId, node.id, versionId);
   if (!version || !(await versionHasContent(version))) return null;
+  await assertQuota(node.ownerId, version.size - node.size);
   await restoreFileVersion(node, version);
   await recordChange(node.ownerId, node.id, "upsert");
   const fresh = await getNode(node.id);
@@ -445,7 +471,7 @@ export async function nodePath(node: NodeRow) {
 }
 
 export async function listAll(ownerId: string) {
-  const rows = await query<RowDataPacket[]>("SELECT * FROM nodes WHERE owner_id = ?", [ownerId]);
+  const rows = await query<RowDataPacket[]>("SELECT * FROM nodes WHERE owner_id = ? AND trashed_at IS NULL", [ownerId]);
   return Promise.all(rows.map(mapRow));
 }
 

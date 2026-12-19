@@ -44,7 +44,7 @@ async function ownerIdsFor(folderIds: string[]) {
 
 async function sizeIndex(ownerIds: string[]) {
   const rows = await query<RowDataPacket[]>(
-    `SELECT id, parent_id, kind, size, password_hash FROM nodes WHERE owner_id IN (${marks(ownerIds.length)})`,
+    `SELECT id, parent_id, kind, size, password_hash FROM nodes WHERE trashed_at IS NULL AND owner_id IN (${marks(ownerIds.length)})`,
     ownerIds,
   );
   return rows.map((row) => ({

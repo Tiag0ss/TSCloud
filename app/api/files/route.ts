@@ -2,6 +2,7 @@ import { blankOffice } from "@/lib/blank";
 import { badName, json, refuseCrossSite } from "@/lib/http";
 import { ensureRoot, findChild, mimeFor, toPublic, writeFileNode } from "@/lib/nodes";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
+import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
 
 export async function POST(request: Request) {
@@ -39,6 +40,7 @@ export async function POST(request: Request) {
     if (error instanceof UploadTooLarge || (error instanceof Error && error.message === "too_large")) {
       return json({ error: "too_large" }, 413);
     }
+    if (error instanceof QuotaExceeded) return json({ error: "quota" }, 413);
     throw error;
   }
 }

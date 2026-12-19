@@ -5,7 +5,8 @@ import { hashPassword } from "@/lib/password";
 import { MAX_PASSWORD_LENGTH } from "@/lib/config";
 import { noteShare } from "@/lib/nodes";
 import { deleteShare, insertShare, listShares } from "@/lib/shares";
-import { readJsonObject, readString } from "@/lib/validate";
+import { isShareLinkDays, shareLinkDays } from "@/lib/settings";
+import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
 export async function GET(request: Request) {
   const auth = await requireUser(request);
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   if (!nodeId) return json({ error: "missing" }, 400);
   const access = await requireOwnedNode(auth.user, nodeId);
   if ("error" in access) return access.error;
-  return json({ shares: await listShares(nodeId, auth.user.id) });
+  return json({ shares: await listShares(nodeId, auth.user.id), defaultExpiresDays: await shareLinkDays() });
 }
 
 export async function POST(request: Request) {
@@ -27,7 +28,9 @@ export async function POST(request: Request) {
   const nodeId = readString(body.nodeId);
   const permission = readString(body.permission);
   const password = readString(body.password);
+  const expiresDays = body.expiresDays === undefined ? await shareLinkDays() : readNumber(body.expiresDays);
   if (!nodeId || (permission !== "read" && permission !== "edit")) return json({ error: "invalid" }, 400);
+  if (expiresDays === undefined || !isShareLinkDays(expiresDays)) return json({ error: "invalid" }, 400);
   const access = await requireOwnedNode(auth.user, nodeId);
   if ("error" in access) return access.error;
   if (access.locked) return json({ error: "locked" }, 423);
@@ -40,6 +43,7 @@ export async function POST(request: Request) {
     ownerId: auth.user.id,
     permission,
     passwordHash,
+    expiresAt: expiresDays > 0 ? new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000).toISOString() : null,
   });
   await noteShare(access.node);
   return json({ token, permission });

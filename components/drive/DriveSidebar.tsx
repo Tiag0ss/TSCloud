@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Star, Users, X } from "lucide-react";
+import { Plus, Star, Trash2, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FolderTree, type FolderTreeAction, type FolderTreeNode } from "@/components/FolderTree";
@@ -11,6 +11,8 @@ export function DriveSidebar({
   username,
   isAdmin = false,
   onLogout,
+  storageBytes = null,
+  quotaBytes = null,
   navOpen,
   tree,
   extraRoots,
@@ -24,6 +26,9 @@ export function DriveSidebar({
   onNewRootFolder,
   onOpenFavorites,
   onOpenShared,
+  onOpenTrash,
+  onMoveInto,
+  onDropFiles,
   onOpenAdmin,
   onOpenActivity,
   onOpenDevelopers,
@@ -31,6 +36,8 @@ export function DriveSidebar({
   username: string;
   isAdmin?: boolean;
   onLogout: () => void;
+  storageBytes?: number | null;
+  quotaBytes?: number | null;
   navOpen: boolean;
   tree: FolderTreeNode | null;
   extraRoots: FolderTreeNode[];
@@ -44,6 +51,9 @@ export function DriveSidebar({
   onNewRootFolder: () => void;
   onOpenFavorites: () => void;
   onOpenShared: () => void;
+  onOpenTrash: () => void;
+  onMoveInto?: (ids: string[], folderId: string) => void;
+  onDropFiles?: (files: FileList, folderId: string) => void;
   onOpenAdmin?: () => void;
   onOpenActivity?: () => void;
   onOpenDevelopers?: () => void;
@@ -86,6 +96,16 @@ export function DriveSidebar({
             <Users className="size-4 shrink-0 text-primary" />
             <span>{t("sharedWithMe")}</span>
           </button>
+          <button
+            type="button"
+            className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm ${
+              folderId === "trash" ? "bg-accent font-medium" : "hover:bg-muted"
+            }`}
+            onClick={onOpenTrash}
+          >
+            <Trash2 className="size-4 shrink-0 text-primary" />
+            <span>{t("trash")}</span>
+          </button>
           <div className="mt-4 flex items-center justify-between px-3 pb-2">
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("folders")}</p>
             <Button size="icon-xs" variant="ghost" aria-label={t("newFolder")} onClick={onNewRootFolder}>
@@ -100,6 +120,8 @@ export function DriveSidebar({
             onOpen={onOpen}
             onAction={onAction}
             favoriteIds={favoriteIds}
+            onMoveInto={onMoveInto}
+            onDropFiles={onDropFiles}
           />
           {extraRoots.map((item) => (
             <FolderTree
@@ -111,11 +133,13 @@ export function DriveSidebar({
               onOpen={onOpen}
               onAction={onAction}
               favoriteIds={favoriteIds}
+              onMoveInto={onMoveInto}
+              onDropFiles={onDropFiles}
             />
           ))}
         </nav>
         <div className="border-t px-3 py-3">
-          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} onAdmin={onOpenAdmin} onActivity={onOpenActivity} onDevelopers={onOpenDevelopers} variant="sidebar" />
+          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onOpenAdmin} onActivity={onOpenActivity} onDevelopers={onOpenDevelopers} variant="sidebar" />
         </div>
       </aside>
     </>

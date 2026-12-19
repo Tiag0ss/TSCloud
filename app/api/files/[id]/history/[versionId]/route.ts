@@ -3,6 +3,7 @@ import { getFileVersion } from "@/lib/history";
 import { fileKeyOf, restoreOwnedVersion, toPublic } from "@/lib/nodes";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
+import { QuotaExceeded } from "@/lib/quota";
 
 function fileStream(iterator: AsyncGenerator<Buffer>) {
   return new ReadableStream({
@@ -63,7 +64,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const version = await getFileVersion(access.node.ownerId, access.node.id, versionId);
   if (!version) return json({ error: "not_found" }, 404);
   if (!version.available) return json({ error: "expired" }, 410);
-  const node = await restoreOwnedVersion(access.node, versionId);
-  if (!node) return json({ error: "not_found" }, 404);
-  return json({ node: toPublic(node, false) });
+  try {
+    const node = await restoreOwnedVersion(access.node, versionId);
+    if (!node) return json({ error: "not_found" }, 404);
+    return json({ node: toPublic(node, false) });
+  } catch (error) {
+    if (error instanceof QuotaExceeded) return json({ error: "quota" }, 413);
+    throw error;
+  }
 }

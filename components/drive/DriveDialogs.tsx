@@ -8,7 +8,9 @@ import { FileHistoryPanel } from "@/components/FileHistoryPanel";
 import { findAnyFolderPath, isFolderTreeNode, type FolderTreeNode } from "@/components/FolderTree";
 import { treeNodeToItem } from "@/components/drive/format";
 import { FILE_TYPES } from "@/components/drive/fileTypes";
+import { DeleteConfirm } from "@/components/drive/DeleteConfirm";
 import { FolderStyleForm } from "@/components/drive/FolderStyleForm";
+import { MoveForm } from "@/components/drive/MoveForm";
 import { ShareForm } from "@/components/drive/ShareForm";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -25,6 +27,9 @@ function dialogTitle(dialog: DriveDialog | null, t: (key: MessageKey) => string)
   if (kind === "share") return t("share");
   if (kind === "protect") return t("protect");
   if (kind === "delete") return t("delete");
+  if (kind === "move") return t("move");
+  if (kind === "purge") return t("deleteForever");
+  if (kind === "emptyTrash") return t("emptyTrash");
   if (kind === "unlock") return t("unlock");
   if (kind === "style") return t("customizeFolder");
   return "";
@@ -115,19 +120,59 @@ export function DriveDialogs({
               }}
             />
           ) : dialog.kind === "delete" ? (
+            <DeleteConfirm
+              nodes={dialog.nodes?.length ? dialog.nodes : dialog.node ? [dialog.node] : []}
+              status={status}
+              onError={() => onStatus(t("error"))}
+              onCancel={() => onDialog(null)}
+              onDone={async (deleted) => {
+                onDialog(null);
+                const current = deleted.find((node) => node.id === folderId) ?? deleted[0];
+                await onAfterMutation(current);
+              }}
+            />
+          ) : dialog.kind === "purge" ? (
             <div className="flex flex-col gap-3">
-              <p className="text-sm text-muted-foreground">{t("confirmDelete")}</p>
+              <p className="text-sm text-muted-foreground">{t("confirmDeleteForever")}</p>
               <p className="font-medium">{dialog.node?.name}</p>
               <div className="flex justify-end gap-2">
                 <Button variant="outline" onClick={() => onDialog(null)}>{t("cancel")}</Button>
                 <Button variant="destructive" onClick={async () => {
                   if (!dialog.node) return;
-                  await fetch(`/api/nodes/${dialog.node.id}`, { method: "DELETE" });
+                  const res = await fetch(`/api/trash/${dialog.node.id}`, { method: "DELETE" });
+                  if (!res.ok) { onStatus(t("error")); return; }
                   onDialog(null);
-                  await onAfterMutation(dialog.node);
-                }}>{t("delete")}</Button>
+                  await onLoad(folderId);
+                }}>{t("deleteForever")}</Button>
               </div>
             </div>
+          ) : dialog.kind === "emptyTrash" ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-muted-foreground">{t("confirmEmptyTrash")}</p>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => onDialog(null)}>{t("cancel")}</Button>
+                <Button variant="destructive" onClick={async () => {
+                  const res = await fetch("/api/trash", { method: "DELETE" });
+                  if (!res.ok) { onStatus(t("error")); return; }
+                  onDialog(null);
+                  await onLoad(folderId);
+                }}>{t("emptyTrash")}</Button>
+              </div>
+            </div>
+          ) : dialog.kind === "move" ? (
+            <MoveForm
+              nodes={dialog.nodes?.length ? dialog.nodes : dialog.node ? [dialog.node] : []}
+              tree={tree}
+              extraRoots={extraRoots}
+              sharedTrees={sharedTrees}
+              status={status}
+              onError={onStatus}
+              onCancel={() => onDialog(null)}
+              onDone={async () => {
+                onDialog(null);
+                await onLoad(folderId);
+              }}
+            />
           ) : (
             <form className="flex flex-col gap-3" onSubmit={async (event) => {
               event.preventDefault();

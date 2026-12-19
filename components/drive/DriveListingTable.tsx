@@ -9,6 +9,8 @@ import { useI18n } from "@/lib/i18n/provider";
 export function DriveListingTable({
   username,
   searchingAll,
+  trashView = false,
+  canDrag = false,
   rows,
   sortKey,
   sortDir,
@@ -24,9 +26,15 @@ export function DriveListingTable({
   onField,
   onFavorite,
   onDownload,
+  onMoveInto,
+  onDropFiles,
+  onRestore,
+  onPurge,
 }: {
   username: string;
   searchingAll: boolean;
+  trashView?: boolean;
+  canDrag?: boolean;
   rows: NodeItem[];
   sortKey: SortKey;
   sortDir: SortDir;
@@ -42,6 +50,10 @@ export function DriveListingTable({
   onField: (value: string) => void;
   onFavorite: (node: NodeItem) => void;
   onDownload: (node: NodeItem) => void;
+  onMoveInto?: (ids: string[], folder: NodeItem) => void;
+  onDropFiles?: (files: FileList, folder: NodeItem) => void;
+  onRestore?: (node: NodeItem) => void;
+  onPurge?: (node: NodeItem) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -80,6 +92,9 @@ export function DriveListingTable({
               searchingAll={searchingAll}
               favorite={favoriteIds.has(node.id)}
               selected={selectedIds.has(node.id)}
+              selectedIds={selectedIds}
+              trashView={trashView}
+              canDrag={canDrag}
               onToggle={onToggle}
               onOpen={onOpen}
               onEdit={onEdit}
@@ -88,6 +103,10 @@ export function DriveListingTable({
               onField={onField}
               onFavorite={onFavorite}
               onDownload={onDownload}
+              onMoveInto={onMoveInto}
+              onDropFiles={onDropFiles}
+              onRestore={onRestore}
+              onPurge={onPurge}
             />
           ))}
         </tbody>

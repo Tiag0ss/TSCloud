@@ -18,7 +18,7 @@ export type FolderTreeNode = {
   children: FolderTreeNode[];
 };
 
-export type FolderTreeAction = "rename" | "share" | "protect" | "delete" | "favorite" | "style" | "download";
+export type FolderTreeAction = "rename" | "share" | "protect" | "delete" | "favorite" | "style" | "download" | "move";
 
 export function isFolderTreeNode(value: unknown): value is FolderTreeNode {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -54,6 +54,8 @@ export function FolderTree({
   onOpen,
   onAction,
   favoriteIds,
+  onMoveInto,
+  onDropFiles,
 }: {
   tree: FolderTreeNode | null;
   currentId: string | null;
@@ -62,6 +64,8 @@ export function FolderTree({
   onOpen: (node: FolderTreeNode) => void;
   onAction: (action: FolderTreeAction, node: FolderTreeNode) => void;
   favoriteIds?: Set<string>;
+  onMoveInto?: (ids: string[], folderId: string) => void;
+  onDropFiles?: (files: FileList, folderId: string) => void;
 }) {
   if (!tree) return null;
   return (
@@ -74,6 +78,8 @@ export function FolderTree({
       onOpen={onOpen}
       onAction={onAction}
       favoriteIds={favoriteIds}
+      onMoveInto={onMoveInto}
+      onDropFiles={onDropFiles}
     />
   );
 }

@@ -4,11 +4,11 @@ import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { normalizeEmail } from "@/lib/identity";
 import { hashPassword } from "@/lib/password";
-import { countAdmins, emailTaken, findUserById, setUserDisabled, setUserEmail, setUserPassword, setUserRole } from "@/lib/users";
-import { readJsonObject } from "@/lib/validate";
+import { countAdmins, emailTaken, findUserById, setUserDisabled, setUserEmail, setUserPassword, setUserQuota, setUserRole } from "@/lib/users";
+import { readJsonObject, readNumber } from "@/lib/validate";
 
 function publicAdminUser(user: NonNullable<Awaited<ReturnType<typeof findUserById>>>) {
-  return { id: user.id, username: user.username, email: user.email, role: user.role, disabled: user.disabled };
+  return { id: user.id, username: user.username, email: user.email, role: user.role, disabled: user.disabled, quotaBytes: user.quotaBytes };
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -43,6 +43,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (typeof body.password === "string") {
     if (body.password.length < 8 || body.password.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
     await setUserPassword(id, await hashPassword(body.password));
+  }
+  if ("quotaBytes" in body) {
+    if (body.quotaBytes === null) await setUserQuota(id, null);
+    else {
+      const quota = readNumber(body.quotaBytes);
+      if (quota === undefined || !Number.isInteger(quota) || quota < 0) return json({ error: "invalid" }, 400);
+      await setUserQuota(id, quota);
+    }
   }
   const fresh = await findUserById(id);
   return json({ user: fresh ? publicAdminUser(fresh) : null });

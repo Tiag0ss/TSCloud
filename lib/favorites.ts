@@ -15,7 +15,7 @@ export async function listFavorites(userId: string, sessionId: string) {
   const items = [];
   for (const row of rows) {
     const node = await getNode(String(row.node_id));
-    if (!node) {
+    if (!node || node.trashedAt) {
       await execute("DELETE FROM favorites WHERE user_id = ? AND node_id = ?", [userId, row.node_id]);
       continue;
     }

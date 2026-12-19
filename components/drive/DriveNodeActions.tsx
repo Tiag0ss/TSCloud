@@ -58,6 +58,9 @@ export function DriveNodeActions({
       {node.kind === "folder" && canWrite && !isDriveRoot ? (
         <Item onClick={() => onDialog({ kind: "style", node })}>{t("customizeFolder")}</Item>
       ) : null}
+      {canWrite && !isDriveRoot ? (
+        <Item onClick={() => onDialog({ kind: "move", node, nodes: [node] })}>{t("move")}</Item>
+      ) : null}
       {canWrite ? (
         <Item onClick={() => { onField(node.name); onDialog({ kind: "rename", node }); }}>{t("rename")}</Item>
       ) : null}

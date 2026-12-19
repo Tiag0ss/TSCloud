@@ -24,7 +24,7 @@ export default function SharePage() {
       return;
     }
     if (!res.ok) {
-      setError(t("error"));
+      setError(res.status === 410 ? t("shareExpired") : t("error"));
       return;
     }
     setNeedsPassword(false);
@@ -43,7 +43,7 @@ export default function SharePage() {
         return;
       }
       if (!res.ok) {
-        setError(t("error"));
+        setError(res.status === 410 ? t("shareExpired") : t("error"));
         return;
       }
       setPayload(data);
@@ -73,7 +73,7 @@ export default function SharePage() {
             <Button variant="outline" onClick={async () => {
               const res = await fetch(`/api/public/${token}?download=1`, { headers: password ? { "x-share-password": password } : {} });
               if (!res.ok) {
-                setError(t("error"));
+                setError(res.status === 410 ? t("shareExpired") : t("error"));
                 return;
               }
               const blob = await res.blob();

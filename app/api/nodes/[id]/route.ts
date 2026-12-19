@@ -1,8 +1,8 @@
 import { badName, json, refuseCrossSite } from "@/lib/http";
 import {
-  deleteNode,
   findChild,
   getNode,
+  isInsideFolder,
   moveNode,
   readFileBytes,
   renameNode,
@@ -13,6 +13,7 @@ import {
   isDriveRoot,
 } from "@/lib/nodes";
 import { isFolderColor, isFolderIcon } from "@/lib/folderStyle";
+import { trashNode } from "@/lib/trash";
 import { grantRootFor, requireAccessibleNode, requireOwnedNode, requireUser } from "@/lib/guard";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
 import { MAX_PASSWORD_LENGTH } from "@/lib/config";
@@ -37,7 +38,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!body) return json({ error: "invalid" }, 400);
   const unlock = readString(body.unlock);
   const name = readString(body.name);
-  const parentId = readString(body.parentId);
+  const moving = "parentId" in body;
   const password = body.password === null ? null : readString(body.password);
   if (typeof unlock === "string") {
     const access = await requireAccessibleNode(auth.user, id);
@@ -99,15 +100,36 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (clash && clash.id !== access.node.id) return json({ error: "exists" }, 409);
     await renameNode(access.node, name.trim());
   }
-  if (parentId) {
+  if (moving) {
+    if (isDriveRoot(access.node)) return json({ error: "root" }, 400);
     if (access.access !== "owner" && (await grantRootFor(auth.user, access.node))) {
       return json({ error: "forbidden" }, 403);
     }
-    const dest = await requireAccessibleNode(auth.user, parentId, "write");
-    if ("error" in dest) return dest.error;
-    if (dest.locked || dest.node.kind !== "folder") return json({ error: "locked" }, 423);
-    if (dest.node.ownerId !== access.node.ownerId) return json({ error: "forbidden" }, 403);
-    await moveNode(access.node, parentId);
+    const toHome = body.parentId === null || body.parentId === "home";
+    const destId = toHome ? null : readString(body.parentId);
+    if (!toHome && !destId) return json({ error: "invalid" }, 400);
+    if (destId === null) {
+      if (access.node.kind !== "folder" || access.node.ownerId !== auth.user.id) {
+        return json({ error: "forbidden" }, 403);
+      }
+      if (access.node.parentId !== null) {
+        if (await findChild(access.node.ownerId, null, access.node.name)) return json({ error: "exists" }, 409);
+        await moveNode(access.node, null);
+      }
+    } else if (destId) {
+      const dest = await requireAccessibleNode(auth.user, destId, "write");
+      if ("error" in dest) return dest.error;
+      if (dest.node.kind !== "folder") return json({ error: "not_folder" }, 400);
+      if (dest.locked) return json({ error: "locked" }, 423);
+      if (dest.node.ownerId !== access.node.ownerId) return json({ error: "forbidden" }, 403);
+      if (dest.node.id === access.node.id || (access.node.kind === "folder" && (await isInsideFolder(access.node.id, dest.node.id)))) {
+        return json({ error: "invalid" }, 400);
+      }
+      if (dest.node.id !== access.node.parentId) {
+        if (await findChild(access.node.ownerId, dest.node.id, access.node.name)) return json({ error: "exists" }, 409);
+        await moveNode(access.node, dest.node.id);
+      }
+    }
   }
   const fresh = await getNode(id);
   return json({ node: fresh ? toPublic(fresh, false) : null });
@@ -126,7 +148,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   if (access.access !== "owner" && (await grantRootFor(auth.user, access.node))) {
     return json({ error: "forbidden" }, 403);
   }
-  await deleteNode(access.node);
+  await trashNode(access.node);
   return json({ ok: true });
 }
 

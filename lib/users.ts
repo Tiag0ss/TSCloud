@@ -13,6 +13,7 @@ export type UserRecord = {
   passwordHash: string;
   role: UserRole;
   disabled: boolean;
+  quotaBytes: number | null;
 };
 
 export type AdminUser = {
@@ -25,9 +26,10 @@ export type AdminUser = {
   bytes: number;
   files: number;
   folders: number;
+  quotaBytes: number | null;
 };
 
-const USER_COLUMNS = "id, username, email, password_hash, role, disabled";
+const USER_COLUMNS = "id, username, email, password_hash, role, disabled, quota_bytes";
 
 function mapUser(row: RowDataPacket): UserRecord {
   return {
@@ -37,6 +39,7 @@ function mapUser(row: RowDataPacket): UserRecord {
     passwordHash: row.password_hash as string,
     role: row.role === "admin" ? "admin" : "user",
     disabled: Boolean(row.disabled),
+    quotaBytes: row.quota_bytes === null || row.quota_bytes === undefined ? null : Number(row.quota_bytes),
   };
 }
 
@@ -122,13 +125,13 @@ export async function listShareableUsernames(exceptId: string) {
 export async function listAdminUsers() {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    `SELECT u.id, u.username, u.email, u.role, u.disabled, u.created_at,
+    `SELECT u.id, u.username, u.email, u.role, u.disabled, u.quota_bytes, u.created_at,
             COALESCE(SUM(CASE WHEN n.kind = 'file' THEN n.size ELSE 0 END), 0) AS bytes,
             COALESCE(SUM(CASE WHEN n.kind = 'file' THEN 1 ELSE 0 END), 0) AS files,
             COALESCE(SUM(CASE WHEN n.kind = 'folder' AND n.parent_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS folders
      FROM users u
      LEFT JOIN nodes n ON n.owner_id = u.id
-     GROUP BY u.id, u.username, u.email, u.role, u.disabled, u.created_at
+     GROUP BY u.id, u.username, u.email, u.role, u.disabled, u.quota_bytes, u.created_at
      ORDER BY u.created_at ASC, u.username ASC`,
   );
   return rows.map((row) => ({
@@ -141,7 +144,18 @@ export async function listAdminUsers() {
     bytes: Number(row.bytes),
     files: Number(row.files),
     folders: Number(row.folders),
+    quotaBytes: row.quota_bytes === null || row.quota_bytes === undefined ? null : Number(row.quota_bytes),
   })) satisfies AdminUser[];
+}
+
+export async function userQuotaBytes(userId: string) {
+  const user = await findUserById(userId);
+  return user?.quotaBytes ?? null;
+}
+
+export async function setUserQuota(id: string, quotaBytes: number | null) {
+  await migrate();
+  await execute("UPDATE users SET quota_bytes = ? WHERE id = ?", [quotaBytes, id]);
 }
 
 export async function setUserDisabled(id: string, disabled: boolean) {
@@ -160,10 +174,23 @@ export async function setUserEmail(id: string, email: string) {
   await execute("UPDATE users SET email = ? WHERE id = ?", [email, id]);
 }
 
-export async function setUserPassword(id: string, passwordHash: string) {
+export async function userStorageBytes(userId: string) {
+  await migrate();
+  const rows = await query<RowDataPacket[]>(
+    "SELECT COALESCE(SUM(CASE WHEN kind = 'file' THEN size ELSE 0 END), 0) AS bytes FROM nodes WHERE owner_id = ?",
+    [userId],
+  );
+  return Number(rows[0]?.bytes ?? 0);
+}
+
+export async function setUserPassword(id: string, passwordHash: string, keepSessionId?: string) {
   await migrate();
   await execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, id]);
-  await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+  if (keepSessionId) {
+    await execute("DELETE FROM sessions WHERE user_id = ? AND id <> ?", [id, keepSessionId]);
+  } else {
+    await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+  }
   await execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
 }
 

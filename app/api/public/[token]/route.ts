@@ -1,6 +1,6 @@
 import { blobPath, decryptFile } from "@/lib/crypto";
 import { json, refuseCrossSite } from "@/lib/http";
-import { findShare } from "@/lib/shares";
+import { findShareRecord, shareExpired } from "@/lib/shares";
 import {
   fileKeyOf,
   getNode,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/nodes";
 import { passwordLengthOk, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
+import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, readLimitedText, UploadTooLarge } from "@/lib/upload";
 
 function sharePassword(request: Request) {
@@ -33,13 +34,14 @@ async function shareUnlocked(request: Request, token: string, passwordHash: stri
 
 export async function GET(request: Request, context: { params: Promise<{ token: string }> }) {
   const { token } = await context.params;
-  const share = await findShare(token);
+  const share = await findShareRecord(token);
   if (!share) return json({ error: "not_found" }, 404);
+  if (shareExpired(share)) return json({ error: "expired" }, 410);
   const unlocked = await shareUnlocked(request, token, share.passwordHash);
   if (unlocked === "limited") return json({ error: "too_many" }, 429);
   if (!unlocked) return json({ error: "password_required", needsPassword: true }, 401);
   const node = await getNode(share.nodeId);
-  if (!node) return json({ error: "not_found" }, 404);
+  if (!node || node.trashedAt) return json({ error: "not_found" }, 404);
   const url = new URL(request.url);
   if (url.searchParams.get("download") === "1" && node.kind === "file") {
     const key = await fileKeyOf(node);
@@ -75,14 +77,15 @@ export async function PUT(request: Request, context: { params: Promise<{ token: 
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
   const { token } = await context.params;
-  const share = await findShare(token);
+  const share = await findShareRecord(token);
   if (!share) return json({ error: "not_found" }, 404);
+  if (shareExpired(share)) return json({ error: "expired" }, 410);
   if (share.permission !== "edit") return json({ error: "read_only" }, 403);
   const unlocked = await shareUnlocked(request, token, share.passwordHash);
   if (unlocked === "limited") return json({ error: "too_many" }, 429);
   if (!unlocked) return json({ error: "password_required" }, 401);
   const node = await getNode(share.nodeId);
-  if (!node || node.kind !== "file") return json({ error: "not_file" }, 400);
+  if (!node || node.trashedAt || node.kind !== "file") return json({ error: "not_file" }, 400);
   if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
   try {
     const text = await readLimitedText(request);
@@ -100,6 +103,7 @@ export async function PUT(request: Request, context: { params: Promise<{ token: 
     if (error instanceof UploadTooLarge || (error instanceof Error && error.message === "too_large")) {
       return json({ error: "too_large" }, 413);
     }
+    if (error instanceof QuotaExceeded) return json({ error: "quota" }, 413);
     throw error;
   }
 }

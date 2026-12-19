@@ -20,4 +20,4 @@ export type NodeItem = {
   favorite?: boolean;
 };
 
-export type DriveDialog = { kind: string; node?: NodeItem; parentId?: string; ext?: string };
+export type DriveDialog = { kind: string; node?: NodeItem; nodes?: NodeItem[]; parentId?: string; ext?: string };

@@ -15,6 +15,7 @@ import {
 import { requireAccessibleNode } from "./guard";
 import type { AuthUser } from "./session";
 import { badName } from "./http";
+import { QuotaExceeded } from "./quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "./upload";
 import { corsError, corsJson, withCors } from "./cors";
 import { MAX_UPLOAD_BYTES } from "./config";
@@ -137,6 +138,7 @@ export async function uploadPublicFile(user: AuthUser, request: Request, parentI
     if (error instanceof UploadTooLarge || (error instanceof Error && error.message === "too_large")) {
       return corsJson({ error: "too_large" }, 413);
     }
+    if (error instanceof QuotaExceeded) return corsJson({ error: "quota" }, 413);
     throw error;
   }
 }

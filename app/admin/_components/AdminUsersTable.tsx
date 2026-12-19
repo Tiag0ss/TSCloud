@@ -14,6 +14,7 @@ export type AdminUserRow = {
   bytes: number;
   files: number;
   folders: number;
+  quotaBytes: number | null;
 };
 
 export function AdminUsersTable({
@@ -22,12 +23,14 @@ export function AdminUsersTable({
   onPatch,
   onDelete,
   onReset,
+  onQuota,
 }: {
   users: AdminUserRow[];
   currentUsername: string;
   onPatch: (id: string, body: { disabled?: boolean; role?: "user" | "admin" }) => Promise<void>;
   onDelete: (user: AdminUserRow) => void;
   onReset: (user: AdminUserRow) => void;
+  onQuota: (user: AdminUserRow) => void;
 }) {
   const { t, locale } = useI18n();
   if (users.length === 0) return <p className="text-sm text-muted-foreground">{t("loading")}</p>;
@@ -53,12 +56,13 @@ export function AdminUsersTable({
               <td className="px-4 py-2.5">{user.role === "admin" ? t("roleAdmin") : t("roleUser")}</td>
               <td className="px-4 py-2.5">{user.disabled ? t("statusDisabled") : t("statusActive")}</td>
               <td className="hidden px-4 py-2.5 text-muted-foreground md:table-cell">
-                {formatSize(user.bytes)} · {user.files} {t("filesCount").toLocaleLowerCase(locale)}
+                {formatSize(user.bytes)}{user.quotaBytes === null ? "" : ` / ${formatSize(user.quotaBytes)}`} · {user.files} {t("filesCount").toLocaleLowerCase(locale)}
               </td>
               <td className="hidden px-4 py-2.5 text-muted-foreground lg:table-cell">{formatWhen(user.createdAt, locale)}</td>
               <td className="px-4 py-2.5">
                 <div className="flex flex-wrap justify-end gap-1">
                   <Button size="sm" variant="outline" onClick={() => onReset(user)}>{t("resetPassword")}</Button>
+                  <Button size="sm" variant="outline" onClick={() => onQuota(user)}>{t("quota")}</Button>
                   {user.username === currentUsername ? null : (
                     <Button size="sm" variant="outline" onClick={() => void onPatch(user.id, { disabled: !user.disabled })}>
                       {user.disabled ? t("enable") : t("disable")}

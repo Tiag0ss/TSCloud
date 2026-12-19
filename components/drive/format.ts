@@ -4,7 +4,9 @@ import type { NodeItem } from "@/components/drive/types";
 export function formatSize(size: number) {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024 * 1024 * 1024 * 1024) return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  return `${(size / (1024 * 1024 * 1024 * 1024)).toFixed(1)} TB`;
 }
 
 export function formatWhen(value: string, locale: string) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { AdminPanel } from "@/app/admin/_components/AdminPanel";
 import { DeveloperApps } from "@/app/developers/_components/DeveloperApps";
 import { ActivityPanel } from "@/components/ActivityPanel";
@@ -10,6 +10,7 @@ import { DriveHeader } from "@/components/drive/DriveHeader";
 import { DriveListing } from "@/components/drive/DriveListing";
 import { DriveSidebar } from "@/components/drive/DriveSidebar";
 import { downloadNodes } from "@/components/drive/download";
+import { hasNodeDrag, readNodeDrag } from "@/components/drive/nodeDrag";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { TextEditorOverlay } from "@/components/drive/TextEditorOverlay";
 import { useDrive } from "@/hooks/useDrive";
@@ -34,13 +35,22 @@ export function DriveApp({
   const selectionKey = `${drive.folderId ?? ""}:${drive.query}`;
   const [selection, setSelection] = useState<{ key: string; ids: Set<string> }>({ key: selectionKey, ids: new Set() });
   const selectedIds = selection.key === selectionKey ? selection.ids : new Set<string>();
-  const readOnly = drive.folder?.access === "read" || drive.folderId === "favorites" || drive.folderId === "shared";
+  const trashView = drive.folderId === "trash";
+  const readOnly = drive.folder?.access === "read" || drive.folderId === "favorites" || drive.folderId === "shared" || trashView;
+  const [storageBytes, setStorageBytes] = useState<number | null>(null);
+  const [quotaBytes, setQuotaBytes] = useState<number | null>(null);
+  const [fileDrag, setFileDrag] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const selectedNodes = drive.visible.filter((node) => selectedIds.has(node.id));
+  const writableSelected = selectedNodes.filter((node) => !node.root && node.id !== drive.tree?.id && node.access !== "read");
   const canDownloadFolder = Boolean(
     drive.folder &&
     !drive.folder.home &&
     drive.folderId !== "home" &&
     drive.folderId !== "favorites" &&
     drive.folderId !== "shared" &&
+    drive.folderId !== "trash" &&
     !drive.folder.locked,
   );
 
@@ -68,23 +78,72 @@ export function DriveApp({
     if (!ok) drive.setStatus(t("error"));
   }
 
+  function clearDrag() {
+    dragDepth.current = 0;
+    setDragging(false);
+    setFileDrag(false);
+  }
+
+  function markDrag(event: DragEvent) {
+    if (panelView || trashView) return;
+    if (hasNodeDrag(event)) {
+      setDragging(true);
+      setFileDrag(false);
+      return;
+    }
+    if (drive.folder?.home || drive.folderId === "home" || drive.folder?.access === "read") return;
+    if (![...event.dataTransfer.types].includes("Files")) return;
+    setDragging(true);
+    setFileDrag(true);
+  }
+
   useEffect(() => {
     if (drive.folderId === "admin" && !isAdmin) void openHome();
   }, [drive.folderId, isAdmin, openHome]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/auth")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && typeof data.user?.storageBytes === "number") setStorageBytes(data.user.storageBytes);
+        if (!cancelled) setQuotaBytes(typeof data.user?.quotaBytes === "number" ? data.user.quotaBytes : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [drive.tree, drive.extraRoots, drive.folderId]);
+
+  useEffect(() => {
+    window.addEventListener("dragend", clearDrag);
+    return () => window.removeEventListener("dragend", clearDrag);
+  }, []);
+
   return (
     <div
-      className={`flex bg-background ${activityView ? "h-dvh overflow-hidden" : "min-h-screen"}`}
+      className={`flex bg-background ${panelView ? "h-dvh overflow-hidden" : "min-h-screen"}`}
+      onDragEnter={(event) => {
+        event.preventDefault();
+        dragDepth.current += 1;
+        markDrag(event);
+      }}
       onDragOver={(event) => {
         event.preventDefault();
-        if (panelView || drive.folder?.home || drive.folderId === "home") return;
-        drive.setDragging(true);
+        markDrag(event);
       }}
-      onDragLeave={() => drive.setDragging(false)}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) clearDrag();
+      }}
       onDrop={(event) => {
         event.preventDefault();
-        drive.setDragging(false);
-        if (panelView || drive.folder?.access === "read" || drive.folder?.home || drive.folderId === "home") return;
+        clearDrag();
+        if (panelView || trashView || drive.folder?.access === "read" || drive.folder?.home || drive.folderId === "home") return;
+        if (hasNodeDrag(event)) {
+          if (drive.folderId) void drive.moveNodes(readNodeDrag(event), drive.folderId);
+          return;
+        }
         void drive.uploadFiles(event.dataTransfer.files);
       }}
     >
@@ -92,6 +151,8 @@ export function DriveApp({
         username={username}
         isAdmin={isAdmin}
         onLogout={onLogout}
+        storageBytes={storageBytes}
+        quotaBytes={quotaBytes}
         navOpen={drive.navOpen}
         tree={drive.tree}
         extraRoots={drive.extraRoots}
@@ -108,6 +169,9 @@ export function DriveApp({
         }}
         onOpenFavorites={() => void drive.openFavorites()}
         onOpenShared={() => void drive.openShared()}
+        onOpenTrash={() => void drive.openTrash()}
+        onMoveInto={(ids, folderId) => void drive.moveNodes(ids, folderId)}
+        onDropFiles={(files, folderId) => void drive.uploadFiles(files, folderId)}
         onOpenAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
         onOpenActivity={() => void drive.openActivity()}
         onOpenDevelopers={() => void drive.openDevelopers()}
@@ -117,6 +181,8 @@ export function DriveApp({
           username={username}
           isAdmin={isAdmin}
           onLogout={onLogout}
+          storageBytes={storageBytes}
+          quotaBytes={quotaBytes}
           onAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
           onActivity={() => void drive.openActivity()}
           onDevelopers={() => void drive.openDevelopers()}
@@ -125,7 +191,7 @@ export function DriveApp({
           onQuery={drive.setQuery}
           onOpenNav={() => drive.setNavOpen(true)}
           onGoTo={(index) => void drive.goTo(index)}
-          hideSearch={panelView}
+          hideSearch={panelView || trashView}
         />
         {adminView ? (
           <AdminPanel username={username} />
@@ -138,26 +204,33 @@ export function DriveApp({
             <DriveToolbar
               busy={drive.busy}
               readOnly={readOnly}
+              trashView={trashView}
               foldersOnly={Boolean(drive.folder?.home || drive.folderId === "home")}
-              selectedCount={selectedIds.size}
+              selectedCount={selectedNodes.length}
               canDownloadFolder={canDownloadFolder}
               onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
               onNewFile={(ext) => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file", ext }); }}
               onUpload={(files) => void drive.uploadFiles(files)}
               onDownloadFolder={() => drive.folder && void downloadCurrent([drive.folder])}
-              onDownloadSelected={() => void downloadCurrent(drive.visible.filter((node) => selectedIds.has(node.id)))}
+              onDownloadSelected={trashView ? undefined : () => void downloadCurrent(drive.visible.filter((node) => selectedIds.has(node.id)))}
+              onMoveSelected={readOnly || writableSelected.length === 0 ? undefined : () => drive.setDialog({ kind: "move", nodes: writableSelected })}
+              onDeleteSelected={readOnly || writableSelected.length === 0 ? undefined : () => drive.setDialog({ kind: "delete", nodes: writableSelected })}
+              onEmptyTrash={trashView ? () => drive.setDialog({ kind: "emptyTrash" }) : undefined}
             />
             {drive.status ? <p className="px-4 pb-2 text-sm text-destructive md:px-6">{drive.status}</p> : null}
             <DriveListing
               username={username}
-              dragging={drive.dragging}
+              dragging={dragging}
+              fileDrag={fileDrag}
               searching={drive.searching}
               searchingAll={drive.searchingAll}
               favoritesView={drive.folderId === "favorites"}
               sharedView={drive.folderId === "shared"}
+              trashView={trashView}
+              canDrag={!readOnly && !drive.searchingAll}
               folder={drive.folder}
               visible={drive.visible}
-              onOpen={(node) => void drive.openNode(node)}
+              onOpen={(node) => { if (!trashView) void drive.openNode(node); }}
               onEdit={(node) => void drive.startEdit(node)}
               onHistory={drive.setHistoryNode}
               onDialog={drive.setDialog}
@@ -170,6 +243,15 @@ export function DriveApp({
               onToggleAll={toggleAllSelected}
               onNewFolder={() => { drive.setField(""); drive.setDialog({ kind: "folder" }); }}
               onNewFile={(ext) => { drive.setField(""); drive.setStatus(""); drive.setDialog({ kind: "file", ext }); }}
+              onMoveInto={(ids, folder) => void drive.moveNodes(ids, folder.id)}
+              onDropFiles={(files, folder) => void drive.uploadFiles(files, folder.id)}
+              onRestore={(node) => {
+                void fetch(`/api/trash/${node.id}`, { method: "POST" }).then(async (res) => {
+                  if (!res.ok) drive.setStatus(t("error"));
+                  await drive.load(drive.folderId);
+                }).catch(() => drive.setStatus(t("error")));
+              }}
+              onPurge={(node) => drive.setDialog({ kind: "purge", node })}
             />
           </>
         )}

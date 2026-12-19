@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, LogOut, MonitorSmartphone, ScrollText, Shield } from "lucide-react";
+import { BookOpen, ChevronsUpDown, KeyRound, LogOut, MonitorSmartphone, ScrollText, Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ChangePasswordForm } from "@/components/ChangePasswordForm";
+import { formatSize } from "@/components/drive/format";
 import { SyncAppsPanel } from "@/components/SyncAppsPanel";
 import { UserAvatar } from "@/components/UserAvatar";
 import { UserMenuAppearance } from "@/components/UserMenuAppearance";
@@ -22,6 +24,8 @@ export function UserMenu({
   username,
   isAdmin = false,
   onLogout,
+  storageBytes = null,
+  quotaBytes = null,
   onAdmin,
   onActivity,
   onDevelopers,
@@ -30,6 +34,8 @@ export function UserMenu({
   username?: string;
   isAdmin?: boolean;
   onLogout?: () => void;
+  storageBytes?: number | null;
+  quotaBytes?: number | null;
   onAdmin?: () => void;
   onActivity?: () => void;
   onDevelopers?: () => void;
@@ -40,7 +46,12 @@ export function UserMenu({
   const [mode, setMode] = useState<ThemeMode>(() => (typeof window === "undefined" ? "system" : getStoredThemeMode()));
   const [palette, setPalette] = useState<ThemePalette>(() => (typeof window === "undefined" ? "synapse" : getStoredThemePalette()));
   const [syncOpen, setSyncOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordDone, setPasswordDone] = useState(false);
   const label = username || t("account");
+  const storageLabel = typeof storageBytes === "number"
+    ? `${t("storageUsed")}: ${formatSize(storageBytes)}${typeof quotaBytes === "number" ? ` / ${formatSize(quotaBytes)}` : ""}`
+    : t("account");
 
   return (
     <>
@@ -66,7 +77,7 @@ export function UserMenu({
             <>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{label}</span>
-                <span className="block truncate text-xs text-muted-foreground">{t("account")}</span>
+                <span className="block truncate text-xs text-muted-foreground">{storageLabel}</span>
               </span>
               <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
             </>
@@ -83,7 +94,7 @@ export function UserMenu({
             <UserAvatar name={username || locale} size={32} />
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{label}</p>
-              <p className="truncate text-xs text-muted-foreground">{username ? t("account") : t("language")}</p>
+              <p className="truncate text-xs text-muted-foreground">{username ? storageLabel : t("language")}</p>
             </div>
           </div>
           <DropdownMenuSeparator />
@@ -96,6 +107,10 @@ export function UserMenu({
               <DropdownMenuItem onClick={() => setSyncOpen(true)}>
                 <MonitorSmartphone />
                 {t("downloads")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setPasswordDone(false); setPasswordOpen(true); }}>
+                <KeyRound />
+                {t("changePassword")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => (onDevelopers ? onDevelopers() : router.push("/?folder=developers"))}>
                 <BookOpen />
@@ -128,6 +143,16 @@ export function UserMenu({
             <DialogTitle>{t("clientsTitle")}</DialogTitle>
           </DialogHeader>
           <SyncAppsPanel />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("changePassword")}</DialogTitle>
+          </DialogHeader>
+          {passwordDone ? <p className="text-sm text-muted-foreground">{t("passwordChanged")}</p> : (
+            <ChangePasswordForm onDone={() => setPasswordDone(true)} />
+          )}
         </DialogContent>
       </Dialog>
     </>

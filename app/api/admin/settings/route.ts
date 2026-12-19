@@ -1,7 +1,7 @@
 import { purgeExpiredVersionContent } from "@/lib/history";
 import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
-import { historyContentDays, isHistoryContentDays, setHistoryContentDays } from "@/lib/settings";
+import { historyContentDays, isHistoryContentDays, isShareLinkDays, setHistoryContentDays, setShareLinkDays, shareLinkDays } from "@/lib/settings";
 import { isSmtpInput, saveSmtp, smtpPublic } from "@/lib/smtp";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
@@ -22,7 +22,7 @@ function smtpFromBody(value: unknown) {
 export async function GET(request: Request) {
   const auth = await requireAdmin(request);
   if ("error" in auth) return auth.error;
-  return json({ historyContentDays: await historyContentDays(), smtp: await smtpPublic() });
+  return json({ historyContentDays: await historyContentDays(), shareLinkDays: await shareLinkDays(), smtp: await smtpPublic() });
 }
 
 export async function PATCH(request: Request) {
@@ -37,6 +37,11 @@ export async function PATCH(request: Request) {
     if (days === undefined || !isHistoryContentDays(days)) return json({ error: "invalid" }, 400);
     await setHistoryContentDays(days);
     await purgeExpiredVersionContent();
+  }
+  if (body.shareLinkDays !== undefined) {
+    const days = readNumber(body.shareLinkDays);
+    if (days === undefined || !isShareLinkDays(days)) return json({ error: "invalid" }, 400);
+    await setShareLinkDays(days);
   }
   if (body.smtp !== undefined) {
     const smtp = smtpFromBody(body.smtp);
@@ -54,6 +59,6 @@ export async function PATCH(request: Request) {
       secure: smtp.secure,
     });
   }
-  if (body.historyContentDays === undefined && body.smtp === undefined) return json({ error: "invalid" }, 400);
-  return json({ historyContentDays: await historyContentDays(), smtp: await smtpPublic() });
+  if (body.historyContentDays === undefined && body.smtp === undefined && body.shareLinkDays === undefined) return json({ error: "invalid" }, 400);
+  return json({ historyContentDays: await historyContentDays(), shareLinkDays: await shareLinkDays(), smtp: await smtpPublic() });
 }

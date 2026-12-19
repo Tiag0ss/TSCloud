@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SharePeople } from "@/components/drive/SharePeople";
@@ -11,7 +11,23 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
   const { t } = useI18n();
   const [permission, setPermission] = useState<"read" | "edit">("read");
   const [password, setPassword] = useState("");
+  const [expiresDays, setExpiresDays] = useState(0);
   const [link, setLink] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch(`/api/shares?nodeId=${encodeURIComponent(node.id)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && typeof data.defaultExpiresDays === "number") setExpiresDays(data.defaultExpiresDays);
+      })
+      .catch(() => {
+        if (!cancelled) setExpiresDays(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [node.id]);
 
   return (
     <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto">
@@ -22,11 +38,27 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
         <Button type="button" variant={permission === "edit" ? "default" : "outline"} onClick={() => setPermission("edit")}>{t("shareEdit")}</Button>
       </div>
       <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("sharePassword")} autoComplete="off" />
+      <label className="flex flex-col gap-1 text-sm">
+        {t("shareExpires")}
+        <select
+          className="h-8 rounded-lg border bg-background px-2"
+          value={expiresDays}
+          onChange={(e) => setExpiresDays(Number(e.target.value))}
+        >
+          <option value={0}>{t("shareExpiresNever")}</option>
+          {[1, 7, 30, 90].map((days) => (
+            <option key={days} value={days}>{t("shareExpiresDays").replace("{days}", String(days))}</option>
+          ))}
+          {expiresDays > 0 && ![1, 7, 30, 90].includes(expiresDays) ? (
+            <option value={expiresDays}>{t("shareExpiresDays").replace("{days}", String(expiresDays))}</option>
+          ) : null}
+        </select>
+      </label>
       <Button type="button" onClick={async () => {
         const res = await fetch("/api/shares", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ nodeId: node.id, permission, password: password || undefined }),
+          body: JSON.stringify({ nodeId: node.id, permission, password: password || undefined, expiresDays }),
         });
         const data = await res.json();
         if (res.ok) {

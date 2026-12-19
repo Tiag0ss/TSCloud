@@ -15,7 +15,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DriveNodeActions } from "@/components/drive/DriveNodeActions";
+import { hasNodeDrag, readNodeDrag, setNodeDrag } from "@/components/drive/nodeDrag";
 import { FavoriteStar } from "@/components/drive/FavoriteStar";
+import { TrashActions } from "@/components/drive/TrashActions";
 import { FileThumb, isImageNode } from "@/components/drive/FileThumb";
 import { formatSize, formatWhen } from "@/components/drive/format";
 import { NodeGlyph } from "@/components/drive/NodeGlyph";
@@ -28,6 +30,9 @@ export function DriveListingRow({
   searchingAll,
   favorite,
   selected,
+  selectedIds,
+  trashView = false,
+  canDrag = false,
   onToggle,
   onOpen,
   onEdit,
@@ -36,12 +41,19 @@ export function DriveListingRow({
   onField,
   onFavorite,
   onDownload,
+  onMoveInto,
+  onDropFiles,
+  onRestore,
+  onPurge,
 }: {
   node: NodeItem;
   username: string;
   searchingAll: boolean;
   favorite: boolean;
   selected: boolean;
+  selectedIds?: Set<string>;
+  trashView?: boolean;
+  canDrag?: boolean;
   onToggle: (node: NodeItem) => void;
   onOpen: (node: NodeItem) => void;
   onEdit: (node: NodeItem) => void;
@@ -50,6 +62,10 @@ export function DriveListingRow({
   onField: (value: string) => void;
   onFavorite: (node: NodeItem) => void;
   onDownload: (node: NodeItem) => void;
+  onMoveInto?: (ids: string[], folder: NodeItem) => void;
+  onDropFiles?: (files: FileList, folder: NodeItem) => void;
+  onRestore?: (node: NodeItem) => void;
+  onPurge?: (node: NodeItem) => void;
 }) {
   const { t, locale } = useI18n();
   const label = node.root || (!node.parentId && !node.name) ? t("root") : node.name;
@@ -68,9 +84,37 @@ export function DriveListingRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        render={<tr className="border-b last:border-0 hover:bg-muted/60" />}
+        render={
+          <tr
+            className="border-b last:border-0 hover:bg-muted/60"
+            draggable={canDrag && !trashView}
+            onDragStart={(event) => {
+              if (!canDrag || trashView) return;
+              const ids = selected && selectedIds ? [...selectedIds] : [node.id];
+              setNodeDrag(event, ids);
+            }}
+            onDragOver={(event) => {
+              if (trashView || node.kind !== "folder" || node.locked) return;
+              if (hasNodeDrag(event) || event.dataTransfer.types.includes("Files")) {
+                event.preventDefault();
+              }
+            }}
+            onDrop={(event) => {
+              if (trashView || node.kind !== "folder" || node.locked) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const ids = readNodeDrag(event);
+              if (ids.length > 0) {
+                onMoveInto?.(ids, node);
+                return;
+              }
+              if (event.dataTransfer.files.length > 0) onDropFiles?.(event.dataTransfer.files, node);
+            }}
+          />
+        }
         onContextMenu={(event) => event.stopPropagation()}
       >
+
         <td className="w-10 px-2 py-2.5">
           <input
             type="checkbox"
@@ -82,7 +126,7 @@ export function DriveListingRow({
           />
         </td>
         <td className="w-10 px-2 py-2.5">
-          <FavoriteStar active={favorite} onToggle={() => onFavorite(node)} />
+          {trashView ? null : <FavoriteStar active={favorite} onToggle={() => onFavorite(node)} />}
         </td>
         <td className="px-4 py-2.5">
           <button className="flex items-center gap-2 text-left" onClick={() => onOpen(node)}>
@@ -106,13 +150,21 @@ export function DriveListingRow({
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DriveNodeActions {...actions} Item={DropdownMenuItem} />
+              {trashView && onRestore && onPurge ? (
+                <TrashActions node={node} Item={DropdownMenuItem} onRestore={onRestore} onPurge={onPurge} />
+              ) : (
+                <DriveNodeActions {...actions} Item={DropdownMenuItem} />
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </td>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <DriveNodeActions {...actions} Item={ContextMenuItem} />
+        {trashView && onRestore && onPurge ? (
+          <TrashActions node={node} Item={ContextMenuItem} onRestore={onRestore} onPurge={onPurge} />
+        ) : (
+          <DriveNodeActions {...actions} Item={ContextMenuItem} />
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

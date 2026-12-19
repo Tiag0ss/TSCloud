@@ -135,7 +135,7 @@ export async function listGrantedTrees(granteeId: string) {
   const trees = [];
   for (const grant of grants) {
     const node = await getNode(grant.nodeId);
-    if (!node || node.kind !== "folder") continue;
+    if (!node || node.kind !== "folder" || node.trashedAt) continue;
     trees.push({ grant, node });
   }
   return trees;
@@ -146,7 +146,7 @@ export async function listGrantedFiles(granteeId: string) {
   const files = [];
   for (const grant of grants) {
     const node = await getNode(grant.nodeId);
-    if (!node || node.kind !== "file") continue;
+    if (!node || node.kind !== "file" || node.trashedAt) continue;
     files.push({ grant, node });
   }
   return files;

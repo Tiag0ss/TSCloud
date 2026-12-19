@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
+import { hasNodeDrag, readNodeDrag } from "@/components/drive/nodeDrag";
 import { NodeGlyph } from "@/components/drive/NodeGlyph";
 import { FolderTreeActions } from "@/components/drive/FolderTreeActions";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,8 @@ export function FolderTreeItem({
   onOpen,
   onAction,
   favoriteIds,
+  onMoveInto,
+  onDropFiles,
 }: {
   node: FolderTreeNode;
   depth: number;
@@ -37,6 +40,8 @@ export function FolderTreeItem({
   onOpen: (node: FolderTreeNode) => void;
   onAction: (action: FolderTreeAction, node: FolderTreeNode) => void;
   favoriteIds?: Set<string>;
+  onMoveInto?: (ids: string[], folderId: string) => void;
+  onDropFiles?: (files: FileList, folderId: string) => void;
 }) {
   const { t } = useI18n();
   const open = expanded.has(node.id);
@@ -54,6 +59,23 @@ export function FolderTreeItem({
             <div
               className={`group flex items-center rounded-lg ${active ? "bg-accent font-medium" : "hover:bg-muted"}`}
               style={{ paddingLeft: 4 + depth * 12 }}
+              onDragOver={(event) => {
+                if (node.locked || (node.shared && node.permission === "read")) return;
+                if (hasNodeDrag(event) || event.dataTransfer.types.includes("Files")) {
+                  event.preventDefault();
+                }
+              }}
+              onDrop={(event) => {
+                if (node.locked || (node.shared && node.permission === "read")) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const ids = readNodeDrag(event);
+                if (ids.length > 0) {
+                  onMoveInto?.(ids, node.id);
+                  return;
+                }
+                if (event.dataTransfer.files.length > 0) onDropFiles?.(event.dataTransfer.files, node.id);
+              }}
             />
           }
         >
@@ -113,6 +135,8 @@ export function FolderTreeItem({
               onOpen={onOpen}
               onAction={onAction}
               favoriteIds={favoriteIds}
+              onMoveInto={onMoveInto}
+              onDropFiles={onDropFiles}
             />
           ))
         : null}

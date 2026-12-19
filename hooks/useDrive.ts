@@ -16,6 +16,7 @@ const SHARED_ID = "shared";
 const ADMIN_ID = "admin";
 const ACTIVITY_ID = "activity";
 const DEVELOPERS_ID = "developers";
+const TRASH_ID = "trash";
 const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isPanelFolder(id: string | null) {
@@ -24,12 +25,12 @@ function isPanelFolder(id: string | null) {
 
 function readFolderParam() {
   const value = new URLSearchParams(window.location.search).get(FOLDER_PARAM);
-  if (value === HOME_ID || value === FAVORITES_ID || value === SHARED_ID || isPanelFolder(value)) return value;
+  if (value === HOME_ID || value === FAVORITES_ID || value === SHARED_ID || value === TRASH_ID || isPanelFolder(value)) return value;
   return value && FOLDER_ID.test(value) ? value : null;
 }
 
 function isVirtualFolder(id: string | null) {
-  return id === FAVORITES_ID || id === SHARED_ID || isPanelFolder(id);
+  return id === FAVORITES_ID || id === SHARED_ID || id === TRASH_ID || isPanelFolder(id);
 }
 
 function writeFolderParam(id: string | null, _rootId: string | null, mode: "push" | "replace") {
@@ -89,6 +90,22 @@ function sharedItem(): NodeItem {
     protected: false,
     access: "read",
     shared: true,
+  };
+}
+
+function trashItem(): NodeItem {
+  return {
+    id: TRASH_ID,
+    parentId: null,
+    kind: "folder",
+    name: "",
+    mime: "inode/directory",
+    size: 0,
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    locked: false,
+    protected: false,
+    access: "owner",
   };
 }
 
@@ -186,6 +203,21 @@ export function useDrive() {
       setChildren(items);
       setStack([]);
       writeFolderParam(FAVORITES_ID, rootIdRef.current, push ? "push" : "replace");
+      await loadTree();
+      return;
+    }
+    if (id === TRASH_ID) {
+      const res = await fetch("/api/trash");
+      const data = await res.json();
+      if (!quiet) setStatus(res.ok ? "" : t("error"));
+      const previous = folderIdRef.current;
+      const push = !quiet && !skipPushRef.current && previous !== null && previous !== TRASH_ID;
+      folderIdRef.current = TRASH_ID;
+      setFolder(trashItem());
+      setFolderId(TRASH_ID);
+      setChildren(Array.isArray(data.items) ? data.items as NodeItem[] : []);
+      setStack([]);
+      writeFolderParam(TRASH_ID, rootIdRef.current, push ? "push" : "replace");
       await loadTree();
       return;
     }
@@ -300,7 +332,7 @@ export function useDrive() {
 
   useEffect(() => {
     const needle = query.trim();
-    if (!needle) return;
+    if (!needle || folderIdRef.current === TRASH_ID) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void fetch(`/api/nodes/search?q=${encodeURIComponent(needle)}`)
@@ -363,21 +395,39 @@ export function useDrive() {
     if (data.node) await startEdit(data.node);
   }
 
-  async function uploadFiles(files: FileList | File[] | null) {
-    if (!files || !folderId || folderId === HOME_ID || isVirtualFolder(folderId)) return;
+  async function uploadFiles(files: FileList | File[] | null, parentId?: string) {
+    const target = parentId ?? folderId;
+    if (!files || !target || target === HOME_ID || isVirtualFolder(target)) return;
     setBusy(true);
     setStatus("");
     for (const file of Array.from(files)) {
-      const res = await fetch(`/api/files?parentId=${encodeURIComponent(folderId)}&name=${encodeURIComponent(file.name)}`, {
+      const res = await fetch(`/api/files?parentId=${encodeURIComponent(target)}&name=${encodeURIComponent(file.name)}`, {
         method: "POST",
         body: file,
       });
       if (!res.ok) {
-        setStatus(res.status === 413 ? t("tooLarge") : t("error"));
+        const data = await res.json().catch(() => ({}));
+        setStatus(data.error === "quota" ? t("quotaExceeded") : res.status === 413 ? t("tooLarge") : t("error"));
         break;
       }
     }
     setBusy(false);
+    await load(folderId);
+  }
+
+  async function moveNodes(ids: string[], parentId: string) {
+    if (ids.length === 0 || ids.includes(parentId)) return;
+    for (const id of ids) {
+      const res = await fetch(`/api/nodes/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ parentId }),
+      });
+      if (!res.ok) {
+        setStatus(res.status === 409 ? t("fileExists") : t("error"));
+        break;
+      }
+    }
     await load(folderId);
   }
 
@@ -442,10 +492,15 @@ export function useDrive() {
     if (!editor || !folderId) return;
     setStatus(t("saving"));
     const saved = editor.node;
-    await fetch(`/api/files?parentId=${encodeURIComponent(folderId)}&name=${encodeURIComponent(saved.name)}`, {
+    const res = await fetch(`/api/files?parentId=${encodeURIComponent(folderId)}&name=${encodeURIComponent(saved.name)}`, {
       method: "POST",
       body: editor.text,
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setStatus(data.error === "quota" ? t("quotaExceeded") : t("error"));
+      return;
+    }
     setStatus("");
     setEditor(null);
     await load(folderId);
@@ -513,6 +568,10 @@ export function useDrive() {
       setDialog({ kind: "style", node: item });
       return;
     }
+    if (action === "move") {
+      setDialog({ kind: "move", node: item, nodes: [item] });
+      return;
+    }
     if (action === "rename") {
       setField(node.name);
       setDialog({ kind: "rename", node: item });
@@ -578,6 +637,12 @@ export function useDrive() {
     changeQuery("");
     setNavOpen(false);
     await load(SHARED_ID);
+  }
+
+  async function openTrash() {
+    changeQuery("");
+    setNavOpen(false);
+    await load(TRASH_ID);
   }
 
   async function openAdmin() {
@@ -651,6 +716,7 @@ export function useDrive() {
     createFolder,
     createFile,
     uploadFiles,
+    moveNodes,
     openNode,
     startEdit,
     saveEditor,
@@ -663,6 +729,7 @@ export function useDrive() {
     openHome,
     openFavorites,
     openShared,
+    openTrash,
     openAdmin,
     openActivity,
     openDevelopers,

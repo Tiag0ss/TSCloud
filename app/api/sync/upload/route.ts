@@ -2,6 +2,7 @@ import { badName, json, refuseCrossSite } from "@/lib/http";
 import { conflictName, findChild, getNode, mimeFor, toPublic, writeFileNode } from "@/lib/nodes";
 import { requireUser } from "@/lib/guard";
 import { ensureSyncFolders, parentSyncable } from "@/lib/sync";
+import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
 
 export async function POST(request: Request) {
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
     if (error instanceof UploadTooLarge || (error instanceof Error && error.message === "too_large")) {
       return json({ error: "too_large" }, 413);
     }
+    if (error instanceof QuotaExceeded) return json({ error: "quota" }, 413);
     throw error;
   }
 }

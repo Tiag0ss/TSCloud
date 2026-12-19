@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AdminCreateUser } from "@/app/admin/_components/AdminCreateUser";
+import { AdminQuotaDialog } from "@/app/admin/_components/AdminQuotaDialog";
 import { AdminResetPassword } from "@/app/admin/_components/AdminResetPassword";
 import { AdminSettings } from "@/app/admin/_components/AdminSettings";
 import { AdminStats, type AdminOverview } from "@/app/admin/_components/AdminStats";
@@ -21,6 +22,7 @@ export function AdminPanel({ username }: { username: string }) {
   const [status, setStatus] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [resetUser, setResetUser] = useState<AdminUserRow | null>(null);
+  const [quotaUser, setQuotaUser] = useState<AdminUserRow | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminUserRow | null>(null);
   const [ready, setReady] = useState(false);
 
@@ -97,12 +99,13 @@ export function AdminPanel({ username }: { username: string }) {
           <div className="flex justify-end">
             <Button onClick={() => setCreateOpen(true)}>{t("createUser")}</Button>
           </div>
-          <AdminUsersTable users={users} currentUsername={username} onPatch={patchUser} onDelete={setPendingDelete} onReset={setResetUser} />
+          <AdminUsersTable users={users} currentUsername={username} onPatch={patchUser} onDelete={setPendingDelete} onReset={setResetUser} onQuota={setQuotaUser} />
         </div>
       ) : null}
       {tab === "settings" ? <AdminSettings /> : null}
       <AdminCreateUser open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
       <AdminResetPassword key={resetUser?.id ?? "closed"} user={resetUser} onClose={() => setResetUser(null)} onSaved={load} />
+      <AdminQuotaDialog key={quotaUser?.id ?? "closed"} user={quotaUser} onClose={() => setQuotaUser(null)} onSaved={load} />
       <Dialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
         <DialogContent>
           <DialogHeader>
