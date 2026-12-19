@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "whats-new:generate": "node scripts/generate-whats-new-changelog.mjs",
     "swagger": "node scripts/copy-swagger.mjs"
   },
   "dependencies": {

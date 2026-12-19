@@ -32,6 +32,10 @@ docker compose up --build
 
 Open `http://127.0.0.1:43127` and create the first account.
 
+A `V*` tag starts the Woodpecker pipeline. It lints and typechecks the app, builds the Linux AppImage and the Windows installer, then publishes `tiag0ss/tscloud`. The clients are copied into the image so the sync downloads stay available after deploy.
+
+Release notes follow `package.json`, not the Git tag. Bump the version, run `npm run whats-new:generate`, curate `docs/whats-new/changelog.json`, then commit those files together before creating the tag.
+
 ONLYOFFICE is at `http://127.0.0.1:8088`. On first start the container may take a few minutes to become ready.
 
 API documentation is at `http://127.0.0.1:43127/docs`. Create an OAuth2 client at `http://127.0.0.1:43127/developers`. The public file API lives under `/api/v1` and expects a Bearer access token.

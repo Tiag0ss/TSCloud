@@ -284,6 +284,12 @@ const en = {
   shareDefaultDays: "Default public link expiry (days)",
   shareDefaultDaysLead: "0 means new links do not expire unless a date is chosen when sharing.",
   shareDefaultDaysInvalid: "Use a whole number of days from 0 to 3650.",
+  whatsNew: "What's New",
+  whatsNewSinceLastVisit: "What's new since your last visit",
+  whatsNewCurrentVersion: "Current version: {version}",
+  whatsNewEmpty: "No release notes to show.",
+  whatsNewGotIt: "Got it",
+  whatsNewSaving: "Saving…",
 };
 
 
@@ -573,6 +579,12 @@ const pt: Catalog = {
   shareDefaultDays: "Validade predefinida das ligações públicas (dias)",
   shareDefaultDaysLead: "0 significa que as novas ligações não expiram, salvo se escolher um prazo ao partilhar.",
   shareDefaultDaysInvalid: "Use um número inteiro de dias entre 0 e 3650.",
+  whatsNew: "Novidades",
+  whatsNewSinceLastVisit: "Novidades desde a sua última visita",
+  whatsNewCurrentVersion: "Versão actual: {version}",
+  whatsNewEmpty: "Não há notas de versão para mostrar.",
+  whatsNewGotIt: "Percebi",
+  whatsNewSaving: "A guardar…",
 };
 
 const es: Catalog = {
@@ -859,6 +871,12 @@ const es: Catalog = {
   shareDefaultDays: "Caducidad predeterminada de los enlaces públicos (días)",
   shareDefaultDaysLead: "0 significa que los enlaces nuevos no caducan, salvo que elija un plazo al compartir.",
   shareDefaultDaysInvalid: "Use un número entero de días entre 0 y 3650.",
+  whatsNew: "Novedades",
+  whatsNewSinceLastVisit: "Novedades desde su última visita",
+  whatsNewCurrentVersion: "Versión actual: {version}",
+  whatsNewEmpty: "No hay notas de la versión para mostrar.",
+  whatsNewGotIt: "Entendido",
+  whatsNewSaving: "Guardando…",
 };
 
 const fr: Catalog = {
@@ -1145,6 +1163,12 @@ const fr: Catalog = {
   shareDefaultDays: "Expiration par défaut des liens publics (jours)",
   shareDefaultDaysLead: "0 signifie que les nouveaux liens n’expirent pas, sauf si un délai est choisi lors du partage.",
   shareDefaultDaysInvalid: "Utilisez un nombre entier de jours entre 0 et 3650.",
+  whatsNew: "Nouveautés",
+  whatsNewSinceLastVisit: "Nouveautés depuis votre dernière visite",
+  whatsNewCurrentVersion: "Version actuelle : {version}",
+  whatsNewEmpty: "Aucune note de version à afficher.",
+  whatsNewGotIt: "Compris",
+  whatsNewSaving: "Enregistrement…",
 };
 
 export const catalogs: Record<Locale, Catalog> = { en, pt, es, fr };

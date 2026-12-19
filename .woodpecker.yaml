@@ -1,0 +1,41 @@
+when:
+  - event: tag
+    ref: refs/tags/V*
+
+steps:
+  check:
+    image: node:22-bookworm
+    commands:
+      - npm ci
+      - npm run lint
+      - npm run typecheck
+
+  desktop-linux:
+    image: node:22-bookworm
+    commands:
+      - apt-get update && apt-get install -y --no-install-recommends gcc pkg-config libfuse-dev ca-certificates && rm -rf /var/lib/apt/lists/*
+      - cd desktop && npm ci && npm run dist:linux
+
+  desktop-windows:
+    image: node:22-bookworm
+    commands:
+      - apt-get update && apt-get install -y --no-install-recommends ca-certificates curl p7zip-full xz-utils wine && rm -rf /var/lib/apt/lists/*
+      - sh scripts/ci-desktop-windows.sh
+
+  get-version:
+    image: node:22-alpine
+    commands:
+      # Tag format is V<version>, e.g. V0.1.0 — strip the leading V so the
+      # Docker image version matches the git tag exactly.
+      - VERSION=${CI_COMMIT_TAG#V}
+      - echo "latest,$VERSION" > .tags
+
+  build-and-push:
+    image: woodpeckerci/plugin-docker-buildx
+    settings:
+      repo: tiag0ss/tscloud
+      dockerfile: Dockerfile
+      username:
+        from_secret: DOCKER_USERNAME
+      password:
+        from_secret: DOCKER_PASSWORD

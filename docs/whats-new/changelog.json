@@ -1,0 +1,26 @@
+{
+  "versions": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-19",
+      "title": "Initial release",
+      "items": [
+        "Encrypted folders and files, with names and content protected at rest",
+        "Drive with search, favourites, folder colours and icons, and a full folder tree",
+        "File preview, image thumbnails, and in-browser editing for text, Markdown, CSV, and Office documents",
+        "File history with restore, subject to the administration retention setting",
+        "Password-protected folders that lock again after leaving or inactivity",
+        "Share links with optional password and expiry, plus sharing with other accounts",
+        "Recycle bin with restore and permanent delete, including empty-bin",
+        "Per-account storage quotas",
+        "Administration for accounts, storage, SMTP, history retention, and public link defaults",
+        "Password recovery by email when SMTP is configured",
+        "Activity log for the signed-in account",
+        "Public OAuth2 API with Swagger documentation for listing, downloading, and uploading files",
+        "Windows installer and Linux AppImage with multi-account sync and a virtual drive",
+        "Desktop sync for password-protected folders, with remembered, session-only, or revoked access",
+        "Themes, palettes, and interface languages in Portuguese, English, Spanish, and French"
+      ]
+    }
+  ]
+}

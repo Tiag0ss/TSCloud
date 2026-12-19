@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, KeyRound, LogOut, MonitorSmartphone, ScrollText, Shield } from "lucide-react";
+import { BookOpen, ChevronsUpDown, KeyRound, LogOut, MonitorSmartphone, ScrollText, Shield, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +16,7 @@ import { formatSize } from "@/components/drive/format";
 import { SyncAppsPanel } from "@/components/SyncAppsPanel";
 import { UserAvatar } from "@/components/UserAvatar";
 import { UserMenuAppearance } from "@/components/UserMenuAppearance";
+import { WhatsNewDialog } from "@/components/WhatsNewDialog";
 import { useI18n } from "@/lib/i18n/provider";
 import { LOCALE_LABELS } from "@/lib/i18n/config";
 import { getStoredThemeMode, getStoredThemePalette, type ThemeMode, type ThemePalette } from "@/lib/theme";
@@ -48,6 +49,7 @@ export function UserMenu({
   const [syncOpen, setSyncOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordDone, setPasswordDone] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const label = username || t("account");
   const storageLabel = typeof storageBytes === "number"
     ? `${t("storageUsed")}: ${formatSize(storageBytes)}${typeof quotaBytes === "number" ? ` / ${formatSize(quotaBytes)}` : ""}`
@@ -116,6 +118,10 @@ export function UserMenu({
                 <BookOpen />
                 {t("developers")}
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setWhatsNewOpen(true)}>
+                <Sparkles />
+                {t("whatsNew")}
+              </DropdownMenuItem>
               {isAdmin ? (
                 <DropdownMenuItem onClick={() => (onAdmin ? onAdmin() : router.push("/?folder=admin"))}>
                   <Shield />
@@ -155,6 +161,7 @@ export function UserMenu({
           )}
         </DialogContent>
       </Dialog>
+      <WhatsNewDialog open={whatsNewOpen} onOpenChange={setWhatsNewOpen} />
     </>
   );
 }

@@ -171,6 +171,7 @@ async function runMigrate() {
   await addColumn("nodes", "folder_icon", "folder_icon VARCHAR(32) NULL");
   await addColumn("nodes", "trashed_at", "trashed_at DATETIME NULL");
   await addColumn("users", "quota_bytes", "quota_bytes BIGINT NULL");
+  await addColumn("users", "last_seen_app_version", "last_seen_app_version VARCHAR(32) NULL");
   await addColumn("share_links", "expires_at", "expires_at DATETIME NULL");
   await execute(`
     CREATE TABLE IF NOT EXISTS favorites (

@@ -13,6 +13,7 @@ import { downloadNodes } from "@/components/drive/download";
 import { hasNodeDrag, readNodeDrag } from "@/components/drive/nodeDrag";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { TextEditorOverlay } from "@/components/drive/TextEditorOverlay";
+import { WhatsNewHost } from "@/components/WhatsNewHost";
 import { useDrive } from "@/hooks/useDrive";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -290,6 +291,7 @@ export function DriveApp({
           onSave={() => void drive.saveEditor()}
         />
       ) : null}
+      <WhatsNewHost />
     </div>
   );
 }
