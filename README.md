@@ -1,43 +1,34 @@
-# TSCloud
-
 > **This project is still in testing and may not be stable yet.** Expect incomplete behaviour, breaking changes, and data-loss risk. Do not use it as the only copy of important files. Keep backups of the database, the data folder, and the master key.
 
-TSCloud is a self-hosted cloud for storing, sharing, and editing files. It is meant to run on hardware you control. MySQL holds the catalogue. File bytes live in a local folder and are encrypted with AES-256-GCM. File and folder names are encrypted in MySQL as well. The master key stays outside the data folder and outside the database.
+<p align="center">
+  <img src="./docs/readme/logo.png" width="96" height="96" alt="TSCloud logo" />
+</p>
 
-The web interface is available in Portuguese, English, Spanish, and French, with light, dark, and system themes plus colour palettes.
+<h1 align="center">TSCloud</h1>
 
-## Features
+<p align="center">
+  Self-hosted cloud for storing, sharing, and editing files on hardware you control.
+</p>
 
-- Local accounts with username, email, and password
-- Sign-in with username or email, password change, and password recovery by email when SMTP is configured
-- Drive with a folder tree, search across the account, favourites, sorting, and folder colours and icons
-- Drag and drop of files from the computer, and of files and folders already in the drive
-- File preview, image thumbnails, and type icons
-- In-browser editing for text, Markdown, CSV, and JSON
-- DOCX, XLSX, and PPTX editing with ONLYOFFICE
-- File history with restore; administration sets how long history content is kept
-- Recycle bin with restore, permanent delete, and empty-bin
-- Password-protected folders that lock again after leaving the folder or after inactivity
-- Public share links with read or edit access, an optional password, and optional expiry
-- Sharing with other accounts on the same server, with read or edit access
-- Per-account storage quotas
-- Activity log for the signed-in account
-- Administration for accounts, storage, SMTP, history retention, and default public-link expiry
-- What’s New notes after an update, and a full changelog from the account menu
-- Public OAuth2 API with Swagger documentation
-- Desktop sync client for Windows and Linux, including a virtual drive
+<p align="center">
+  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-0d9488" />
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000" />
+  <img alt="React 19" src="https://img.shields.io/badge/react-19-61dafb" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-ready-3178c6" />
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ed" />
+</p>
 
-The first account created on a new install becomes the administrator. After that, an administrator creates further accounts from the administration area.
+<p align="center">
+  <img src="./docs/readme/readme-drive.png" alt="TSCloud drive" width="100%" />
+</p>
 
-## Security notes
+<p align="center">
+  Encrypted at rest · MySQL catalogue · ONLYOFFICE · Desktop sync · OAuth2 API
+</p>
 
-Encryption applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt the files. Anyone missing the master key cannot recover them.
+---
 
-Keep `.env`, `data/`, and `keys/` out of git and out of image builds. Do not publish those files.
-
-While an Office document is open, ONLYOFFICE keeps a temporary working copy. On save, TSCloud encrypts the file again.
-
-## Run with Docker
+## Quick start
 
 You need Docker, Docker Compose, and Node.js to generate the environment file.
 
@@ -48,12 +39,12 @@ docker compose up --build
 
 `prepare-env.mjs` writes a `.env` file with generated database and ONLYOFFICE secrets. Do not share or commit that file. If `.env` already exists, the script leaves it unchanged.
 
-Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and create the first account.
+Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and create the first account. That account becomes the administrator.
 
 The stack starts three services:
 
 | Service | Role | Address |
-|---------|------|---------|
+| --- | --- | --- |
 | `app` | TSCloud web app and API | [http://127.0.0.1:43127](http://127.0.0.1:43127) |
 | `mysql` | Catalogue database | internal |
 | `onlyoffice` | Office document editor | [http://127.0.0.1:8088](http://127.0.0.1:8088) |
@@ -62,44 +53,67 @@ ONLYOFFICE can take a few minutes to become ready on first start. Until then, Of
 
 Health is exposed at [http://127.0.0.1:43127/health](http://127.0.0.1:43127/health).
 
-## Run without Docker
+## Gallery
 
-You need MySQL 8, Node.js 22, and ONLYOFFICE Document Server if you want to edit Office files in the browser.
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/readme/readme-login.png" alt="Sign in" />
+      <p align="center"><strong>Sign in</strong><br />Username or email, four languages</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/readme/readme-shared.png" alt="Shared with me" />
+      <p align="center"><strong>Sharing</strong><br />Shared folders and files, with owner</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/readme/readme-share.png" alt="Share dialog" />
+      <p align="center"><strong>Links and grants</strong><br />Read or edit, password, expiry</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/readme/readme-sync.png" alt="Desktop sync downloads" />
+      <p align="center"><strong>Desktop sync</strong><br />Linux AppImage and Windows installer</p>
+    </td>
+  </tr>
+</table>
 
-```bash
-node scripts/prepare-env.mjs
-```
+## Features
 
-```sql
-CREATE DATABASE tscloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'tscloud'@'localhost' IDENTIFIED BY 'the-password-from-the-env-file';
-GRANT ALL PRIVILEGES ON tscloud.* TO 'tscloud'@'localhost';
-```
+| | |
+| --- | --- |
+| **Drive** | Folder tree, search, favourites, sorting, folder colours and icons, drag and drop |
+| **Files** | Preview, thumbnails, text editing, Office editing with ONLYOFFICE, zip download |
+| **Access** | Account shares, public links, password-protected folders, recycle bin, quotas |
+| **Accounts** | Username or email sign-in, password recovery by SMTP, administration area |
+| **Clients** | Windows and Linux sync, virtual drive, several accounts at once |
+| **API** | OAuth2 with PKCE, Swagger at `/docs`, file list, download, and upload |
+| **i18n** | Portuguese, English, Spanish, and French |
+| **Theme** | `system` / `light` / `dark`, palettes `synapse` · `catppuccin` · `ocean` · `forest` |
 
-Use the same `DB_PASSWORD` that was written to `.env`.
+## Drive
 
-```bash
-npm install
-npm run dev -- -H 127.0.0.1 -p 43127
-```
+MySQL holds the catalogue. File bytes live in a local folder and are encrypted with AES-256-GCM. File and folder names are encrypted in MySQL as well. The master key stays outside the data folder and outside the database.
 
-Next.js reads `.env`. Useful variables:
+Password-protected folders lock again after you leave them or after five minutes of inactivity. History keeps earlier versions; administration sets how long history content is kept. After that, the details remain and the file bytes are removed.
 
-| Variable | Purpose |
-|----------|---------|
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
-| `DATA_DIR` | Encrypted file store |
-| `MASTER_KEY_PATH` | Master key file |
-| `ONLYOFFICE_URL` | Editor URL used by the browser |
-| `ONLYOFFICE_INTERNAL_URL` | Editor URL used by the server |
-| `ONLYOFFICE_JWT_SECRET` | Shared secret with ONLYOFFICE |
-| `APP_INTERNAL_URL` | URL ONLYOFFICE uses to reach TSCloud |
+The first account created on a new install becomes the administrator. After that, an administrator creates further accounts, sets quotas, SMTP, history retention, and the default public-link expiry.
 
-`DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 100 MiB.
+## Sharing
 
-If ONLYOFFICE runs in Docker and the app runs on the host, set `APP_INTERNAL_URL=http://host.docker.internal:43127`.
+<p align="center">
+  <img src="./docs/readme/readme-share.png" alt="TSCloud share dialog" width="100%" />
+</p>
 
-## Sync clients
+Share a file or folder with another account on the same server, with read or edit access. Public links can be read-only or editable, and may require a password or an expiry date.
+
+Shared items appear under **Shared with me**. The listing shows the owner.
+
+## Desktop sync
+
+<p align="center">
+  <img src="./docs/readme/readme-sync.png" alt="TSCloud desktop sync" width="100%" />
+</p>
 
 The desktop client ships as a Linux AppImage and a Windows installer. Signed-in users can download the builds from **Sync apps** when those files are present on the server.
 
@@ -141,9 +155,69 @@ npm start
 
 ## API
 
+<p align="center">
+  <img src="./docs/readme/readme-api.png" alt="TSCloud Swagger documentation" width="100%" />
+</p>
+
 Interactive documentation is at [http://127.0.0.1:43127/docs](http://127.0.0.1:43127/docs). Create an OAuth2 client from **Developers** in the account menu, at [http://127.0.0.1:43127/developers](http://127.0.0.1:43127/developers).
 
-The public file API lives under `/api/v1` and expects a Bearer access token. It can list, download, and upload files for the authorised account.
+The public file API lives under `/api/v1` and expects a Bearer access token. Scopes are `files.read` and `files.write`. It can list, download, and upload files for the authorised account.
+
+| Path | Purpose |
+| --- | --- |
+| `POST /api/oauth/token` | Exchange an authorization code or refresh token |
+| `GET /api/v1/me` | Current account |
+| `GET /api/v1/nodes` | List a folder |
+| `GET /api/v1/files/{id}` | Download a file |
+| `POST /api/v1/files` | Upload a file |
+
+## Run without Docker
+
+You need MySQL 8, Node.js 22, and ONLYOFFICE Document Server if you want to edit Office files in the browser.
+
+```bash
+node scripts/prepare-env.mjs
+```
+
+```sql
+CREATE DATABASE tscloud CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'tscloud'@'localhost' IDENTIFIED BY 'the-password-from-the-env-file';
+GRANT ALL PRIVILEGES ON tscloud.* TO 'tscloud'@'localhost';
+```
+
+Use the same `DB_PASSWORD` that was written to `.env`.
+
+```bash
+npm install
+npm run dev -- -H 127.0.0.1 -p 43127
+```
+
+Next.js reads `.env`. Useful variables:
+
+| Variable | Purpose |
+| --- | --- |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
+| `DATA_DIR` | Encrypted file store |
+| `MASTER_KEY_PATH` | Master key file |
+| `ONLYOFFICE_URL` | Editor URL used by the browser |
+| `ONLYOFFICE_INTERNAL_URL` | Editor URL used by the server |
+| `ONLYOFFICE_JWT_SECRET` | Shared secret with ONLYOFFICE |
+| `APP_INTERNAL_URL` | URL ONLYOFFICE uses to reach TSCloud |
+
+`DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 100 MiB.
+
+If ONLYOFFICE runs in Docker and the app runs on the host, set `APP_INTERNAL_URL=http://host.docker.internal:43127`.
+
+## Development
+
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Next.js development server |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript |
+| `npm run build` | Production build |
+| `npm run whats-new:generate` | Refresh `docs/whats-new/changelog.json` |
+| `npm start` in `desktop/` | Run the desktop client without packaging |
 
 ## Release
 
@@ -158,6 +232,14 @@ Release notes follow `package.json`, not the Git tag:
 5. Create the `V*` tag
 
 Details are in [`docs/whats-new/README.md`](docs/whats-new/README.md).
+
+## Security
+
+Encryption applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt the files. Anyone missing the master key cannot recover them.
+
+Keep `.env`, `data/`, and `keys/` out of git and out of image builds. Do not publish those files.
+
+While an Office document is open, ONLYOFFICE keeps a temporary working copy. On save, TSCloud encrypts the file again.
 
 ## Backup
 
