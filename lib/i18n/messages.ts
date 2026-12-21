@@ -290,6 +290,17 @@ const en = {
   whatsNewEmpty: "No release notes to show.",
   whatsNewGotIt: "Got it",
   whatsNewSaving: "Saving…",
+  profile: "My profile",
+  profileLead: "Your account on this cloud.",
+  profileEmailLead: "Used to sign in and to recover the password.",
+  profileSaved: "Profile saved.",
+  profileTabAccount: "Account",
+  profileTabSecurity: "Security",
+  profileIdentity: "Account details",
+  profileSecurityLead: "Use a password with at least 8 characters.",
+  profileStorageLead: "Space used by the files in this account.",
+  profileConfirmEmail: "Confirm email change",
+  profileConfirmEmailLead: "Enter your current password to change the email.",
 };
 
 
@@ -585,6 +596,17 @@ const pt: Catalog = {
   whatsNewEmpty: "Não há notas de versão para mostrar.",
   whatsNewGotIt: "Percebi",
   whatsNewSaving: "A guardar…",
+  profile: "O meu perfil",
+  profileLead: "A sua conta nesta cloud.",
+  profileEmailLead: "Usado para entrar e para recuperar a palavra-passe.",
+  profileSaved: "Perfil guardado.",
+  profileTabAccount: "Conta",
+  profileTabSecurity: "Segurança",
+  profileIdentity: "Dados da conta",
+  profileSecurityLead: "Use uma palavra-passe com pelo menos 8 caracteres.",
+  profileStorageLead: "Espaço usado pelos ficheiros desta conta.",
+  profileConfirmEmail: "Confirmar alteração do email",
+  profileConfirmEmailLead: "Introduza a palavra-passe actual para alterar o email.",
 };
 
 const es: Catalog = {
@@ -877,6 +899,17 @@ const es: Catalog = {
   whatsNewEmpty: "No hay notas de la versión para mostrar.",
   whatsNewGotIt: "Entendido",
   whatsNewSaving: "Guardando…",
+  profile: "Mi perfil",
+  profileLead: "Su cuenta en esta cloud.",
+  profileEmailLead: "Se usa para entrar y para recuperar la contraseña.",
+  profileSaved: "Perfil guardado.",
+  profileTabAccount: "Cuenta",
+  profileTabSecurity: "Seguridad",
+  profileIdentity: "Datos de la cuenta",
+  profileSecurityLead: "Use una contraseña de al menos 8 caracteres.",
+  profileStorageLead: "Espacio usado por los archivos de esta cuenta.",
+  profileConfirmEmail: "Confirmar cambio de correo",
+  profileConfirmEmailLead: "Introduzca la contraseña actual para cambiar el correo.",
 };
 
 const fr: Catalog = {
@@ -1169,6 +1202,17 @@ const fr: Catalog = {
   whatsNewEmpty: "Aucune note de version à afficher.",
   whatsNewGotIt: "Compris",
   whatsNewSaving: "Enregistrement…",
+  profile: "Mon profil",
+  profileLead: "Votre compte sur ce cloud.",
+  profileEmailLead: "Utilisé pour se connecter et récupérer le mot de passe.",
+  profileSaved: "Profil enregistré.",
+  profileTabAccount: "Compte",
+  profileTabSecurity: "Sécurité",
+  profileIdentity: "Détails du compte",
+  profileSecurityLead: "Utilisez un mot de passe d’au moins 8 caractères.",
+  profileStorageLead: "Espace utilisé par les fichiers de ce compte.",
+  profileConfirmEmail: "Confirmer le changement d’e-mail",
+  profileConfirmEmailLead: "Saisissez le mot de passe actuel pour changer l’e-mail.",
 };
 
 export const catalogs: Record<Locale, Catalog> = { en, pt, es, fr };

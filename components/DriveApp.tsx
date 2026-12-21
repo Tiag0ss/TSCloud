@@ -5,6 +5,7 @@ import { AdminPanel } from "@/app/admin/_components/AdminPanel";
 import { DeveloperApps } from "@/app/developers/_components/DeveloperApps";
 import { ActivityPanel } from "@/components/ActivityPanel";
 import { FilePreview } from "@/components/FilePreview";
+import { ProfilePanel } from "@/components/ProfilePanel";
 import { DriveDialogs } from "@/components/drive/DriveDialogs";
 import { DriveHeader } from "@/components/drive/DriveHeader";
 import { DriveListing } from "@/components/drive/DriveListing";
@@ -31,7 +32,8 @@ export function DriveApp({
   const adminView = isAdmin && drive.folderId === "admin";
   const activityView = drive.folderId === "activity";
   const developersView = drive.folderId === "developers";
-  const panelView = adminView || activityView || developersView;
+  const profileView = drive.folderId === "profile";
+  const panelView = adminView || activityView || developersView || profileView;
   const openHome = drive.openHome;
   const selectionKey = `${drive.folderId ?? ""}:${drive.query}`;
   const [selection, setSelection] = useState<{ key: string; ids: Set<string> }>({ key: selectionKey, ids: new Set() });
@@ -176,6 +178,7 @@ export function DriveApp({
         onOpenAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
         onOpenActivity={() => void drive.openActivity()}
         onOpenDevelopers={() => void drive.openDevelopers()}
+        onOpenProfile={() => void drive.openProfile()}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <DriveHeader
@@ -187,6 +190,7 @@ export function DriveApp({
           onAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
           onActivity={() => void drive.openActivity()}
           onDevelopers={() => void drive.openDevelopers()}
+          onProfile={() => void drive.openProfile()}
           crumbs={drive.crumbs}
           query={drive.query}
           onQuery={drive.setQuery}
@@ -200,6 +204,8 @@ export function DriveApp({
           <ActivityPanel />
         ) : developersView ? (
           <DeveloperApps />
+        ) : profileView ? (
+          <ProfilePanel />
         ) : (
           <>
             <DriveToolbar

@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, KeyRound, LogOut, MonitorSmartphone, ScrollText, Shield, Sparkles } from "lucide-react";
+import { BookOpen, ChevronsUpDown, KeyRound, LogOut, MonitorSmartphone, ScrollText, Shield, Sparkles, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -30,6 +30,7 @@ export function UserMenu({
   onAdmin,
   onActivity,
   onDevelopers,
+  onProfile,
   variant = "compact",
 }: {
   username?: string;
@@ -40,6 +41,7 @@ export function UserMenu({
   onAdmin?: () => void;
   onActivity?: () => void;
   onDevelopers?: () => void;
+  onProfile?: () => void;
   variant?: "compact" | "sidebar";
 }) {
   const { t, locale } = useI18n();
@@ -102,6 +104,10 @@ export function UserMenu({
           <DropdownMenuSeparator />
           {username ? (
             <>
+              <DropdownMenuItem onClick={() => (onProfile ? onProfile() : router.push("/?folder=profile"))}>
+                <UserRound />
+                {t("profile")}
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => (onActivity ? onActivity() : router.push("/?folder=activity"))}>
                 <ScrollText />
                 {t("activity")}

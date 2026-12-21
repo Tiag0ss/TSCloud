@@ -49,9 +49,19 @@ export async function POST(request: Request) {
     if ("error" in auth) return auth.error;
     const record = await findUserById(auth.user.id);
     if (!record) return json({ error: "unauthorized" }, 401);
-    if (record.email) return json({ error: "invalid" }, 400);
     const email = normalizeEmail(readString(body.email) ?? "");
     if (!email) return json({ error: "invalid" }, 400);
+    if (record.email === email) return json({ user: publicUser(record) });
+    if (record.email) {
+      const currentPassword = readString(body.currentPassword) ?? "";
+      const attemptKey = `${clientAddress(request)}:email:${record.id}`;
+      if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+      if (!(await verifyPassword(currentPassword, record.passwordHash))) {
+        noteFailure(attemptKey);
+        return json({ error: "credentials" }, 401);
+      }
+      clearFailures(attemptKey);
+    }
     if (await emailTaken(email, record.id)) return json({ error: "email_taken" }, 409);
     await setUserEmail(record.id, email);
     return json({ user: publicUser({ ...record, email }) });

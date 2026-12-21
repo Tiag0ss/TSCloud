@@ -17,6 +17,7 @@ export function DriveHeader({
   onAdmin,
   onActivity,
   onDevelopers,
+  onProfile,
   crumbs,
   query,
   onQuery,
@@ -32,6 +33,7 @@ export function DriveHeader({
   onAdmin?: () => void;
   onActivity?: () => void;
   onDevelopers?: () => void;
+  onProfile?: () => void;
   crumbs: NodeItem[];
   query: string;
   onQuery: (value: string) => void;
@@ -60,7 +62,7 @@ export function DriveHeader({
                   onGoTo(index === 0 ? -1 : index);
                 }}
               >
-                {item.id === "favorites" ? t("favorites") : item.id === "shared" ? t("sharedWithMe") : item.id === "trash" ? t("trash") : item.id === "admin" ? t("admin") : item.id === "activity" ? t("activity") : item.id === "developers" ? t("developers") : item.home ? t("home") : item.shared ? item.name || item.ownerName || t("sharedWithMe") : item.root || (!item.parentId && !item.name) ? t("root") : item.name}
+                {item.id === "favorites" ? t("favorites") : item.id === "shared" ? t("sharedWithMe") : item.id === "trash" ? t("trash") : item.id === "admin" ? t("admin") : item.id === "activity" ? t("activity") : item.id === "developers" ? t("developers") : item.id === "profile" ? t("profile") : item.home ? t("home") : item.shared ? item.name || item.ownerName || t("sharedWithMe") : item.root || (!item.parentId && !item.name) ? t("root") : item.name}
               </button>
             </span>
           ))}
@@ -73,7 +75,7 @@ export function DriveHeader({
         </div>
       )}
       <div className="md:hidden">
-        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onAdmin} onActivity={onActivity} onDevelopers={onDevelopers} />
+        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onAdmin} onActivity={onActivity} onDevelopers={onDevelopers} onProfile={onProfile} />
       </div>
     </header>
   );

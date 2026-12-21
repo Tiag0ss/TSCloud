@@ -16,11 +16,12 @@ const SHARED_ID = "shared";
 const ADMIN_ID = "admin";
 const ACTIVITY_ID = "activity";
 const DEVELOPERS_ID = "developers";
+const PROFILE_ID = "profile";
 const TRASH_ID = "trash";
 const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isPanelFolder(id: string | null) {
-  return id === ADMIN_ID || id === ACTIVITY_ID || id === DEVELOPERS_ID;
+  return id === ADMIN_ID || id === ACTIVITY_ID || id === DEVELOPERS_ID || id === PROFILE_ID;
 }
 
 function readFolderParam() {
@@ -663,6 +664,12 @@ export function useDrive() {
     await load(DEVELOPERS_ID);
   }
 
+  async function openProfile() {
+    changeQuery("");
+    setNavOpen(false);
+    await load(PROFILE_ID);
+  }
+
   const favoriteIds = new Set(favorites.map((item) => item.id));
 
   const crumbs = [...stack, folder].filter((item, index, items): item is NodeItem => {
@@ -733,5 +740,6 @@ export function useDrive() {
     openAdmin,
     openActivity,
     openDevelopers,
+    openProfile,
   };
 }

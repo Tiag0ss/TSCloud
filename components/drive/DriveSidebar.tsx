@@ -32,6 +32,7 @@ export function DriveSidebar({
   onOpenAdmin,
   onOpenActivity,
   onOpenDevelopers,
+  onOpenProfile,
 }: {
   username: string;
   isAdmin?: boolean;
@@ -57,6 +58,7 @@ export function DriveSidebar({
   onOpenAdmin?: () => void;
   onOpenActivity?: () => void;
   onOpenDevelopers?: () => void;
+  onOpenProfile?: () => void;
 }) {
   const { t } = useI18n();
   return (
@@ -139,7 +141,7 @@ export function DriveSidebar({
           ))}
         </nav>
         <div className="border-t px-3 py-3">
-          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onOpenAdmin} onActivity={onOpenActivity} onDevelopers={onOpenDevelopers} variant="sidebar" />
+          <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onOpenAdmin} onActivity={onOpenActivity} onDevelopers={onOpenDevelopers} onProfile={onOpenProfile} variant="sidebar" />
         </div>
       </aside>
     </>

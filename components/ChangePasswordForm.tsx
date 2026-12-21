@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 
-export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
+export function ChangePasswordForm({ onDone, actionsEnd = false }: { onDone: () => void; actionsEnd?: boolean }) {
   const { t } = useI18n();
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
@@ -49,7 +49,9 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
       <Label htmlFor="confirm-password">{t("confirmPassword")}</Label>
       <Input id="confirm-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
-      <Button type="submit" disabled={busy}>{busy ? t("saving") : t("save")}</Button>
+      <div className={actionsEnd ? "flex justify-end" : undefined}>
+        <Button type="submit" disabled={busy}>{busy ? t("saving") : t("save")}</Button>
+      </div>
     </form>
   );
 }
