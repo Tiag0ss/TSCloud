@@ -17,7 +17,16 @@ import { trashNode } from "@/lib/trash";
 import { grantRootFor, requireAccessibleNode, requireOwnedNode, requireUser } from "@/lib/guard";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
 import { MAX_PASSWORD_LENGTH } from "@/lib/config";
+import { verifyPassword } from "@/lib/password";
+import { consumeSecondFactor, totpEnabled } from "@/lib/twoFactor";
+import { findUserById } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
+
+function folderPasswordOk(value: string | null | undefined) {
+  if (value === null) return true;
+  if (value === undefined) return false;
+  return value.length >= 4 && value.length <= MAX_PASSWORD_LENGTH;
+}
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await requireUser(request);
@@ -57,14 +66,53 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if ("password" in body) {
     const owned = await requireOwnedNode(auth.user, id);
     if ("error" in owned) return owned.error;
-    if (owned.locked) return json({ error: "locked" }, 423);
     if (owned.node.kind !== "folder" || isDriveRoot(owned.node)) return json({ error: "not_folder" }, 400);
-    if (password !== null && password !== undefined && (password.length < 4 || password.length > MAX_PASSWORD_LENGTH)) {
-      return json({ error: "short_password" }, 400);
-    }
     if (password === undefined && body.password !== null) return json({ error: "invalid" }, 400);
-    await setFolderPassword(owned.node, password ?? null);
-    if (password) await unlockFolder(auth.user.sessionId, owned.node, password);
+    const nextPassword = password ?? null;
+    const currentFolderPassword = readString(body.currentPassword) ?? "";
+    const accountPassword = readString(body.accountPassword);
+    const totpCode = readString(body.totp) ?? readString(body.code) ?? "";
+    const attemptKey = `${clientAddress(request)}:folder-pwd:${owned.node.id}`;
+    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+
+    if (typeof accountPassword === "string") {
+      if (!(await totpEnabled(auth.user.id))) return json({ error: "needs_admin" }, 403);
+      if (!folderPasswordOk(nextPassword)) return json({ error: "short_password" }, 400);
+      const record = await findUserById(auth.user.id);
+      if (!record || !(await verifyPassword(accountPassword, record.passwordHash))) {
+        noteFailure(attemptKey);
+        return json({ error: "credentials" }, 401);
+      }
+      if (!(await consumeSecondFactor(auth.user.id, totpCode))) {
+        noteFailure(attemptKey);
+        return json({ error: "totp" }, 401);
+      }
+      clearFailures(attemptKey);
+      await setFolderPassword(owned.node, nextPassword);
+      const fresh = await getNode(owned.node.id);
+      if (fresh && nextPassword) await unlockFolder(auth.user.sessionId, fresh, nextPassword);
+      return json({ ok: true });
+    }
+
+    if (!folderPasswordOk(nextPassword)) return json({ error: "short_password" }, 400);
+
+    if (owned.node.passwordHash) {
+      if (!currentFolderPassword) {
+        if (owned.locked) return json({ error: "locked" }, 423);
+        return json({ error: "current_required" }, 400);
+      }
+      if (!(await verifyPassword(currentFolderPassword, owned.node.passwordHash))) {
+        noteFailure(attemptKey);
+        return json({ error: "bad_password" }, 403);
+      }
+    } else if (owned.locked) {
+      return json({ error: "locked" }, 423);
+    }
+
+    clearFailures(attemptKey);
+    await setFolderPassword(owned.node, nextPassword);
+    const fresh = await getNode(owned.node.id);
+    if (fresh && nextPassword) await unlockFolder(auth.user.sessionId, fresh, nextPassword);
     return json({ ok: true });
   }
   if ("color" in body || "icon" in body) {

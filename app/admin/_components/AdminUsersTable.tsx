@@ -26,6 +26,7 @@ export function AdminUsersTable({
   onReset,
   onQuota,
   onResetTotp,
+  onProtected,
 }: {
   users: AdminUserRow[];
   currentUsername: string;
@@ -34,6 +35,7 @@ export function AdminUsersTable({
   onReset: (user: AdminUserRow) => void;
   onQuota: (user: AdminUserRow) => void;
   onResetTotp: (user: AdminUserRow) => void;
+  onProtected: (user: AdminUserRow) => void;
 }) {
   const { t, locale } = useI18n();
   if (users.length === 0) return <p className="text-sm text-muted-foreground">{t("loading")}</p>;
@@ -68,6 +70,7 @@ export function AdminUsersTable({
                   {user.totpEnabled ? (
                     <Button size="sm" variant="outline" onClick={() => onResetTotp(user)}>{t("resetTwoFactor")}</Button>
                   ) : null}
+                  <Button size="sm" variant="outline" onClick={() => onProtected(user)}>{t("protectedFolders")}</Button>
                   <Button size="sm" variant="outline" onClick={() => onQuota(user)}>{t("quota")}</Button>
                   {user.username === currentUsername ? null : (
                     <Button size="sm" variant="outline" onClick={() => void onPatch(user.id, { disabled: !user.disabled })}>

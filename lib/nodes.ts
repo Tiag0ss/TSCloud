@@ -310,12 +310,59 @@ export async function setFolderStyle(folder: NodeRow, color: string | null, icon
   await recordChange(folder.ownerId, folder.id, "upsert");
 }
 
+export async function clearFolderUnlocks(folderId: string) {
+  await execute("DELETE FROM folder_unlocks WHERE folder_id = ?", [folderId]);
+  await execute("DELETE FROM device_unlocks WHERE folder_id = ?", [folderId]);
+}
+
 export async function setFolderPassword(folder: NodeRow, password: string | null) {
   const hash = password ? await hashPassword(password) : null;
   await execute("UPDATE nodes SET password_hash = ?, updated_at = NOW() WHERE id = ?", [hash, folder.id]);
+  await clearFolderUnlocks(folder.id);
   await recordChange(folder.ownerId, folder.id, "upsert");
   const fresh = await getNode(folder.id);
   if (fresh) await note(fresh, password ? "protect" : "unprotect");
+}
+
+export async function listProtectedFolders(ownerId: string) {
+  await migrate();
+  const rows = await query<RowDataPacket[]>(
+    `SELECT id, parent_id, name_enc FROM nodes
+     WHERE owner_id = ? AND kind = 'folder' AND password_hash IS NOT NULL AND trashed_at IS NULL
+     ORDER BY updated_at DESC`,
+    [ownerId],
+  );
+  const byId = new Map<string, { id: string; parentId: string | null; name: string }>();
+  for (const row of rows) {
+    byId.set(row.id as string, {
+      id: row.id as string,
+      parentId: (row.parent_id as string | null) ?? null,
+      name: await decryptText(row.name_enc as string),
+    });
+  }
+  const all = await query<RowDataPacket[]>(
+    "SELECT id, parent_id, name_enc FROM nodes WHERE owner_id = ? AND kind = 'folder' AND trashed_at IS NULL",
+    [ownerId],
+  );
+  const names = new Map<string, { parentId: string | null; name: string }>();
+  for (const row of all) {
+    names.set(row.id as string, {
+      parentId: (row.parent_id as string | null) ?? null,
+      name: await decryptText(row.name_enc as string),
+    });
+  }
+  function pathFor(id: string) {
+    const parts: string[] = [];
+    let current: string | null = id;
+    while (current) {
+      const node = names.get(current);
+      if (!node) break;
+      if (node.name) parts.unshift(node.name);
+      current = node.parentId;
+    }
+    return parts.join(" / ") || "/";
+  }
+  return [...byId.values()].map((item) => ({ id: item.id, name: item.name, path: pathFor(item.id) }));
 }
 
 export async function renameNode(node: NodeRow, name: string) {

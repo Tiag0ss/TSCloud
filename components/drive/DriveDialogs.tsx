@@ -9,7 +9,9 @@ import { findAnyFolderPath, isFolderTreeNode, type FolderTreeNode } from "@/comp
 import { treeNodeToItem } from "@/components/drive/format";
 import { FILE_TYPES } from "@/components/drive/fileTypes";
 import { DeleteConfirm } from "@/components/drive/DeleteConfirm";
+import { FolderProtectForm } from "@/components/drive/FolderProtectForm";
 import { FolderStyleForm } from "@/components/drive/FolderStyleForm";
+import { FolderUnlockForm } from "@/components/drive/FolderUnlockForm";
 import { MoveForm } from "@/components/drive/MoveForm";
 import { ShareForm } from "@/components/drive/ShareForm";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
@@ -25,7 +27,7 @@ function dialogTitle(dialog: DriveDialog | null, t: (key: MessageKey) => string)
   }
   if (kind === "rename") return t("rename");
   if (kind === "share") return t("share");
-  if (kind === "protect") return t("protect");
+  if (kind === "protect") return dialog?.node?.protected ? t("changeFolderPassword") : t("protect");
   if (kind === "delete") return t("delete");
   if (kind === "move") return t("move");
   if (kind === "purge") return t("deleteForever");
@@ -173,6 +175,36 @@ export function DriveDialogs({
                 await onLoad(folderId);
               }}
             />
+          ) : dialog.kind === "unlock" && dialog.node ? (
+            <FolderUnlockForm
+              node={dialog.node}
+              onCancel={() => onDialog(null)}
+              onUnlocked={async () => {
+                const unlockedId = dialog.node!.id;
+                onDialog(null);
+                const unlockedTree = await fetch("/api/nodes/tree").then((item) => item.json());
+                const nextTree = unlockedTree && typeof unlockedTree === "object" && "tree" in unlockedTree && isFolderTreeNode(unlockedTree.tree)
+                  ? unlockedTree.tree
+                  : undefined;
+                if (nextTree) onTree(nextTree);
+                const nextShared = Array.isArray(unlockedTree?.shared) ? unlockedTree.shared.filter(isFolderTreeNode) : sharedTrees;
+                const nextRoots = Array.isArray(unlockedTree?.extraRoots) ? unlockedTree.extraRoots.filter(isFolderTreeNode) : extraRoots;
+                const path = findAnyFolderPath(nextTree ?? tree, nextShared, unlockedId, nextRoots);
+                if (path) onStack(path.slice(0, -1).map(treeNodeToItem));
+                else if (unlockedId !== folderId) onStack((prev) => (folder ? [...prev, folder] : prev));
+                onNav(false);
+                await onLoad(unlockedId);
+              }}
+            />
+          ) : dialog.kind === "protect" && dialog.node ? (
+            <FolderProtectForm
+              node={dialog.node}
+              onCancel={() => onDialog(null)}
+              onDone={async () => {
+                onDialog(null);
+                await onLoad(folderId);
+              }}
+            />
           ) : (
             <form className="flex flex-col gap-3" onSubmit={async (event) => {
               event.preventDefault();
@@ -184,43 +216,13 @@ export function DriveDialogs({
                 onDialog(null);
                 await onLoad(folderId);
               }
-              if (dialog.kind === "unlock" && dialog.node) {
-                const res = await fetch(`/api/nodes/${dialog.node.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ unlock: field }) });
-                if (!res.ok) { onStatus(res.status === 429 ? t("tooMany") : t("badLogin")); return; }
-                onDialog(null);
-                const unlockedTree = await fetch("/api/nodes/tree").then((item) => item.json());
-                const nextTree = unlockedTree && typeof unlockedTree === "object" && "tree" in unlockedTree && isFolderTreeNode(unlockedTree.tree)
-                  ? unlockedTree.tree
-                  : undefined;
-                if (nextTree) onTree(nextTree);
-                const nextShared = Array.isArray(unlockedTree?.shared) ? unlockedTree.shared.filter(isFolderTreeNode) : sharedTrees;
-                const nextRoots = Array.isArray(unlockedTree?.extraRoots) ? unlockedTree.extraRoots.filter(isFolderTreeNode) : extraRoots;
-                const path = findAnyFolderPath(nextTree ?? tree, nextShared, dialog.node.id, nextRoots);
-                if (path) onStack(path.slice(0, -1).map(treeNodeToItem));
-                else if (dialog.node.id !== folderId) onStack((prev) => (folder ? [...prev, folder] : prev));
-                onNav(false);
-                await onLoad(dialog.node.id);
-              }
-              if (dialog.kind === "protect" && dialog.node) {
-                await fetch(`/api/nodes/${dialog.node.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: field || null }) });
-                onDialog(null);
-                await onLoad(folderId);
-              }
             }}>
               <Input
-                type={dialog?.kind === "folder" || dialog?.kind === "file" || dialog?.kind === "rename" ? "text" : "password"}
+                type="text"
                 value={field}
                 onChange={(e) => onField(e.target.value)}
-                placeholder={dialog?.kind === "protect" || dialog?.kind === "unlock" ? t("folderPassword") : t("name")}
-                autoComplete={dialog?.kind === "protect" || dialog?.kind === "unlock" ? "off" : undefined}
+                placeholder={t("name")}
               />
-              {dialog?.kind === "protect" && dialog.node?.protected ? (
-                <Button type="button" variant="outline" onClick={async () => {
-                  await fetch(`/api/nodes/${dialog.node!.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: null }) });
-                  onDialog(null);
-                  await onLoad(folderId);
-                }}>{t("removePassword")}</Button>
-              ) : null}
               {status ? <p className="text-sm text-destructive">{status}</p> : null}
               <Button type="submit">{dialog?.kind === "folder" || dialog?.kind === "file" ? t("create") : t("save")}</Button>
             </form>

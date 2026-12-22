@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AdminCreateUser } from "@/app/admin/_components/AdminCreateUser";
+import { AdminProtectedFolders } from "@/app/admin/_components/AdminProtectedFolders";
 import { AdminQuotaDialog } from "@/app/admin/_components/AdminQuotaDialog";
 import { AdminResetPassword } from "@/app/admin/_components/AdminResetPassword";
 import { AdminSettings } from "@/app/admin/_components/AdminSettings";
@@ -25,6 +26,7 @@ export function AdminPanel({ username }: { username: string }) {
   const [quotaUser, setQuotaUser] = useState<AdminUserRow | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminUserRow | null>(null);
   const [pendingTotp, setPendingTotp] = useState<AdminUserRow | null>(null);
+  const [protectedUser, setProtectedUser] = useState<AdminUserRow | null>(null);
   const [ready, setReady] = useState(false);
 
   async function load() {
@@ -100,13 +102,14 @@ export function AdminPanel({ username }: { username: string }) {
           <div className="flex justify-end">
             <Button onClick={() => setCreateOpen(true)}>{t("createUser")}</Button>
           </div>
-          <AdminUsersTable users={users} currentUsername={username} onPatch={patchUser} onDelete={setPendingDelete} onReset={setResetUser} onQuota={setQuotaUser} onResetTotp={setPendingTotp} />
+          <AdminUsersTable users={users} currentUsername={username} onPatch={patchUser} onDelete={setPendingDelete} onReset={setResetUser} onQuota={setQuotaUser} onResetTotp={setPendingTotp} onProtected={setProtectedUser} />
         </div>
       ) : null}
       {tab === "settings" ? <AdminSettings /> : null}
       <AdminCreateUser open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
       <AdminResetPassword key={resetUser?.id ?? "closed"} user={resetUser} onClose={() => setResetUser(null)} onSaved={load} />
       <AdminQuotaDialog key={quotaUser?.id ?? "closed"} user={quotaUser} onClose={() => setQuotaUser(null)} onSaved={load} />
+      <AdminProtectedFolders key={protectedUser?.id ?? "closed"} user={protectedUser} onClose={() => setProtectedUser(null)} />
       <Dialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
         <DialogContent>
           <DialogHeader>

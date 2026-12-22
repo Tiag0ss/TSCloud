@@ -67,8 +67,10 @@ export function DriveNodeActions({
       {isOwner ? (
         <Item onClick={() => { onField(""); onDialog({ kind: "share", node }); }}>{t("share")}</Item>
       ) : null}
-      {node.kind === "folder" && isOwner && !isDriveRoot ? (
-        <Item onClick={() => { onField(""); onDialog({ kind: "protect", node }); }}>{t("protect")}</Item>
+      {node.kind === "folder" && isOwner && !isDriveRoot && !node.locked ? (
+        <Item onClick={() => { onField(""); onDialog({ kind: "protect", node }); }}>
+          {node.protected ? t("changeFolderPassword") : t("protect")}
+        </Item>
       ) : null}
       {canWrite && !isDriveRoot ? (
         <Item variant="destructive" onClick={() => onDialog({ kind: "delete", node })}>{t("delete")}</Item>

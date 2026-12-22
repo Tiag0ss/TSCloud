@@ -47,8 +47,10 @@ export function FolderTreeActions({
       {ownerActions ? (
         <Item onClick={() => onAction("share", node)}>{t("share")}</Item>
       ) : null}
-      {isRoot || !ownerActions ? null : (
-        <Item onClick={() => onAction("protect", node)}>{t("protect")}</Item>
+      {isRoot || !ownerActions || node.locked ? null : (
+        <Item onClick={() => onAction("protect", node)}>
+          {node.protected ? t("changeFolderPassword") : t("protect")}
+        </Item>
       )}
       {isRoot || !canMutate ? null : (
         <Item variant="destructive" onClick={() => onAction("delete", node)}>
