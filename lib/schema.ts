@@ -173,6 +173,29 @@ async function runMigrate() {
   await addColumn("users", "quota_bytes", "quota_bytes BIGINT NULL");
   await addColumn("users", "last_seen_app_version", "last_seen_app_version VARCHAR(32) NULL");
   await addColumn("share_links", "expires_at", "expires_at DATETIME NULL");
+  await addColumn("users", "totp_enabled", "totp_enabled TINYINT(1) NOT NULL DEFAULT 0");
+  await addColumn("users", "totp_secret_enc", "totp_secret_enc TEXT NULL");
+  await addColumn("users", "totp_pending_enc", "totp_pending_enc TEXT NULL");
+  await addColumn("users", "totp_last_step", "totp_last_step BIGINT NULL");
+  await execute(`
+    CREATE TABLE IF NOT EXISTS totp_recovery (
+      id CHAR(36) PRIMARY KEY,
+      user_id CHAR(36) NOT NULL,
+      code_hash CHAR(64) NOT NULL UNIQUE,
+      used_at DATETIME NULL,
+      INDEX (user_id)
+    )
+  `);
+  await execute(`
+    CREATE TABLE IF NOT EXISTS login_challenges (
+      token_hash CHAR(64) PRIMARY KEY,
+      user_id CHAR(36) NOT NULL,
+      kind ENUM('web','sync') NOT NULL,
+      device_name VARCHAR(120) NULL,
+      expires_at DATETIME NOT NULL,
+      INDEX (user_id)
+    )
+  `);
   await execute(`
     CREATE TABLE IF NOT EXISTS favorites (
       user_id CHAR(36) NOT NULL,

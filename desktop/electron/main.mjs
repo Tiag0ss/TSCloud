@@ -329,6 +329,7 @@ function localePayload() {
         "protectedFolders", "protectedLead", "protectedEmpty", "protectedLocked", "protectedAsk", "protectedAlways",
         "protectedSession", "protectedAlwaysOn", "protectedSessionOn", "protectedRevoke", "protectedRevokeSession",
         "protectedStopAlways", "protectedConfirm", "folderPassword", "bad_password", "too_many", "unlock_failed", "sync",
+        "totp", "totp_required", "bad_totp",
       ].map((key) => [key, translate(locale, key)]),
     ),
   };
@@ -388,11 +389,13 @@ ipcMain.handle("accounts:add", async (_event, payload) => {
   const server = String(payload?.server || "").replace(/\/$/, "");
   const username = String(payload?.username || "").trim();
   const password = String(payload?.password || "");
+  const totp = String(payload?.totp || "");
+  const challenge = String(payload?.challenge || "");
   const folder = path.resolve(String(payload?.folder || "").trim() || defaultFolder(name));
   const mode = payload?.mode === "folder" ? "folder" : "drive";
-  if (!name || !validServer(server) || !username || !password) return { error: "need_fields" };
+  if (!name || !validServer(server) || !username || (!password && !challenge)) return { error: "need_fields" };
   try {
-    const session = await login(server, username, password, name);
+    const session = await login(server, username, password, name, challenge ? { challenge, totp } : {});
     const accounts = await loadAccounts();
     if (accounts.some((account) => (account.name || account.username) === name)) return { error: "name_taken" };
     if (accounts.some((account) => account.folder === folder)) return { error: "folder_taken" };
@@ -402,7 +405,10 @@ ipcMain.handle("accounts:add", async (_event, payload) => {
     await runtime.start(account);
     await refreshTray();
     return { ok: true };
-  } catch {
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    if (code === "totp_required") return { error: "totp_required", challenge: error.challenge };
+    if (code === "bad_totp" || code === "too_many") return { error: code };
     return { error: "login_failed" };
   }
 });
@@ -413,6 +419,8 @@ ipcMain.handle("accounts:update", async (_event, payload) => {
   const server = String(payload?.server || "").replace(/\/$/, "");
   const username = String(payload?.username || "").trim();
   const password = String(payload?.password || "");
+  const totp = String(payload?.totp || "");
+  const challenge = String(payload?.challenge || "");
   const folder = path.resolve(String(payload?.folder || "").trim() || defaultFolder(name));
   const mode = payload?.mode === "folder" ? "folder" : "drive";
   if (!id || !name || !validServer(server) || !username) return { error: "need_fields" };
@@ -423,13 +431,16 @@ ipcMain.handle("accounts:update", async (_event, payload) => {
   if (accounts.some((account) => account.id !== id && account.folder === folder)) return { error: "folder_taken" };
   const current = accounts[index];
   const authChanged = server !== current.server || username !== current.username;
-  if ((authChanged || password) && !password) return { error: "password_needed" };
+  if ((authChanged || password) && !password && !challenge) return { error: "password_needed" };
   let token = current.token;
-  if (password) {
+  if (password || challenge) {
     try {
-      const session = await login(server, username, password, name);
+      const session = await login(server, username, password, name, challenge ? { challenge, totp } : {});
       token = session.token;
-    } catch {
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "totp_required") return { error: "totp_required", challenge: error.challenge };
+      if (code === "bad_totp" || code === "too_many") return { error: code };
       return { error: "login_failed" };
     }
   }

@@ -15,6 +15,7 @@ export type AdminUserRow = {
   files: number;
   folders: number;
   quotaBytes: number | null;
+  totpEnabled: boolean;
 };
 
 export function AdminUsersTable({
@@ -24,6 +25,7 @@ export function AdminUsersTable({
   onDelete,
   onReset,
   onQuota,
+  onResetTotp,
 }: {
   users: AdminUserRow[];
   currentUsername: string;
@@ -31,6 +33,7 @@ export function AdminUsersTable({
   onDelete: (user: AdminUserRow) => void;
   onReset: (user: AdminUserRow) => void;
   onQuota: (user: AdminUserRow) => void;
+  onResetTotp: (user: AdminUserRow) => void;
 }) {
   const { t, locale } = useI18n();
   if (users.length === 0) return <p className="text-sm text-muted-foreground">{t("loading")}</p>;
@@ -62,6 +65,9 @@ export function AdminUsersTable({
               <td className="px-4 py-2.5">
                 <div className="flex flex-wrap justify-end gap-1">
                   <Button size="sm" variant="outline" onClick={() => onReset(user)}>{t("resetPassword")}</Button>
+                  {user.totpEnabled ? (
+                    <Button size="sm" variant="outline" onClick={() => onResetTotp(user)}>{t("resetTwoFactor")}</Button>
+                  ) : null}
                   <Button size="sm" variant="outline" onClick={() => onQuota(user)}>{t("quota")}</Button>
                   {user.username === currentUsername ? null : (
                     <Button size="sm" variant="outline" onClick={() => void onPatch(user.id, { disabled: !user.disabled })}>

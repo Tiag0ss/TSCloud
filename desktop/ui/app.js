@@ -2,6 +2,8 @@ const list = document.getElementById("accounts");
 const status = document.getElementById("status");
 const dialog = document.getElementById("form");
 const form = document.getElementById("account-form");
+const totpField = document.getElementById("totp-field");
+let loginChallenge = "";
 const language = document.getElementById("language");
 const historyList = document.getElementById("history");
 const historyDialog = document.getElementById("history-dialog");
@@ -241,6 +243,10 @@ async function openAccountDialog(account) {
   const keep = document.getElementById("password-keep");
   form.reset();
   form.password.value = "";
+  form.totp.value = "";
+  loginChallenge = "";
+  totpField.hidden = true;
+  form.totp.required = false;
   show("");
   if (account) {
     form.dataset.editId = account.id;
@@ -266,7 +272,10 @@ async function openAccountDialog(account) {
   }
   dialog.showModal();
 }
-document.getElementById("cancel").onclick = () => dialog.close();
+document.getElementById("cancel").onclick = () => {
+  loginChallenge = "";
+  dialog.close();
+};
 form.label.addEventListener("input", () => {
   void fillDefaultFolder();
 });
@@ -288,12 +297,22 @@ form.addEventListener("submit", async (event) => {
     server: form.server.value.trim(),
     username: form.username.value.trim(),
     password: form.password.value,
+    totp: form.totp.value.trim(),
+    challenge: loginChallenge,
     folder: form.folder.value.trim(),
     mode: form.mode.value,
   };
   const result = form.dataset.editId
     ? await window.tscloud.update({ ...payload, id: form.dataset.editId })
     : await window.tscloud.add(payload);
+  if (result.error === "totp_required" && result.challenge) {
+    loginChallenge = result.challenge;
+    totpField.hidden = false;
+    form.totp.required = true;
+    form.totp.focus();
+    show(t("totp_required"));
+    return;
+  }
   if (result.error) {
     show(t(result.error));
     return;

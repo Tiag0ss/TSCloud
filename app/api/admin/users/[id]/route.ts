@@ -4,11 +4,12 @@ import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { normalizeEmail } from "@/lib/identity";
 import { hashPassword } from "@/lib/password";
+import { clearTwoFactor } from "@/lib/twoFactor";
 import { countAdmins, emailTaken, findUserById, setUserDisabled, setUserEmail, setUserPassword, setUserQuota, setUserRole } from "@/lib/users";
 import { readJsonObject, readNumber } from "@/lib/validate";
 
 function publicAdminUser(user: NonNullable<Awaited<ReturnType<typeof findUserById>>>) {
-  return { id: user.id, username: user.username, email: user.email, role: user.role, disabled: user.disabled, quotaBytes: user.quotaBytes };
+  return { id: user.id, username: user.username, email: user.email, role: user.role, disabled: user.disabled, quotaBytes: user.quotaBytes, totpEnabled: user.totpEnabled };
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -44,6 +45,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (body.password.length < 8 || body.password.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
     await setUserPassword(id, await hashPassword(body.password));
   }
+  if (body.totp === false) await clearTwoFactor(id);
   if ("quotaBytes" in body) {
     if (body.quotaBytes === null) await setUserQuota(id, null);
     else {

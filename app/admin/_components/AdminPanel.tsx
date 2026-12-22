@@ -24,6 +24,7 @@ export function AdminPanel({ username }: { username: string }) {
   const [resetUser, setResetUser] = useState<AdminUserRow | null>(null);
   const [quotaUser, setQuotaUser] = useState<AdminUserRow | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminUserRow | null>(null);
+  const [pendingTotp, setPendingTotp] = useState<AdminUserRow | null>(null);
   const [ready, setReady] = useState(false);
 
   async function load() {
@@ -64,7 +65,7 @@ export function AdminPanel({ username }: { username: string }) {
     };
   }, [t]);
 
-  async function patchUser(id: string, body: { disabled?: boolean; role?: "user" | "admin" }) {
+  async function patchUser(id: string, body: { disabled?: boolean; role?: "user" | "admin"; totp?: false }) {
     const res = await fetch(`/api/admin/users/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
@@ -99,7 +100,7 @@ export function AdminPanel({ username }: { username: string }) {
           <div className="flex justify-end">
             <Button onClick={() => setCreateOpen(true)}>{t("createUser")}</Button>
           </div>
-          <AdminUsersTable users={users} currentUsername={username} onPatch={patchUser} onDelete={setPendingDelete} onReset={setResetUser} onQuota={setQuotaUser} />
+          <AdminUsersTable users={users} currentUsername={username} onPatch={patchUser} onDelete={setPendingDelete} onReset={setResetUser} onQuota={setQuotaUser} onResetTotp={setPendingTotp} />
         </div>
       ) : null}
       {tab === "settings" ? <AdminSettings /> : null}
@@ -129,6 +130,28 @@ export function AdminPanel({ username }: { username: string }) {
               }}
             >
               {t("delete")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={pendingTotp !== null} onOpenChange={(open) => { if (!open) setPendingTotp(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("resetTwoFactor")}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">{t("confirmResetTwoFactor")}</p>
+          <p className="font-medium">{pendingTotp?.username}</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setPendingTotp(null)}>{t("cancel")}</Button>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                if (!pendingTotp) return;
+                await patchUser(pendingTotp.id, { totp: false });
+                setPendingTotp(null);
+              }}
+            >
+              {t("resetTwoFactor")}
             </Button>
           </div>
         </DialogContent>

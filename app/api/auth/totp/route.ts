@@ -1,0 +1,75 @@
+import { MAX_PASSWORD_LENGTH } from "@/lib/config";
+import { requireUser } from "@/lib/guard";
+import { json, refuseCrossSite } from "@/lib/http";
+import { passwordLengthOk, verifyPassword } from "@/lib/password";
+import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
+import { beginTotpSetup, clearTwoFactor, confirmTotpSetup, consumeSecondFactor, totpEnabled } from "@/lib/twoFactor";
+import { findUserById } from "@/lib/users";
+import { readJsonObject, readString } from "@/lib/validate";
+
+export async function GET(request: Request) {
+  const auth = await requireUser(request);
+  if ("error" in auth) return auth.error;
+  return json({ enabled: await totpEnabled(auth.user.id) });
+}
+
+export async function POST(request: Request) {
+  const blocked = refuseCrossSite(request);
+  if (blocked) return blocked;
+  const auth = await requireUser(request);
+  if ("error" in auth) return auth.error;
+  const record = await findUserById(auth.user.id);
+  if (!record) return json({ error: "unauthorized" }, 401);
+  const body = await readJsonObject(request);
+  if (!body) return json({ error: "invalid" }, 400);
+  const action = readString(body.action);
+  const attemptKey = `${clientAddress(request)}:totp-setup:${record.id}`;
+  if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+
+  if (action === "setup") {
+    const currentPassword = readString(body.currentPassword) ?? "";
+    if (!passwordLengthOk(currentPassword) || currentPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
+    if (record.totpEnabled) return json({ error: "enabled" }, 409);
+    if (!(await verifyPassword(currentPassword, record.passwordHash))) {
+      noteFailure(attemptKey);
+      return json({ error: "credentials" }, 401);
+    }
+    const setup = await beginTotpSetup(record.id);
+    if (!setup) return json({ error: "invalid" }, 400);
+    clearFailures(attemptKey);
+    return json(setup);
+  }
+
+  if (action === "enable") {
+    const code = readString(body.code) ?? "";
+    if (record.totpEnabled) return json({ error: "enabled" }, 409);
+    const codes = await confirmTotpSetup(record.id, code);
+    if (codes === null) return json({ error: "invalid" }, 400);
+    if (codes === false) {
+      noteFailure(attemptKey);
+      return json({ error: "totp" }, 401);
+    }
+    clearFailures(attemptKey);
+    return json({ recoveryCodes: codes });
+  }
+
+  if (action === "disable") {
+    const currentPassword = readString(body.currentPassword) ?? "";
+    const code = readString(body.code) ?? "";
+    if (!record.totpEnabled) return json({ error: "invalid" }, 400);
+    if (!passwordLengthOk(currentPassword) || currentPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
+    if (!(await verifyPassword(currentPassword, record.passwordHash))) {
+      noteFailure(attemptKey);
+      return json({ error: "credentials" }, 401);
+    }
+    if (!(await consumeSecondFactor(record.id, code))) {
+      noteFailure(attemptKey);
+      return json({ error: "totp" }, 401);
+    }
+    clearFailures(attemptKey);
+    await clearTwoFactor(record.id);
+    return json({ ok: true });
+  }
+
+  return json({ error: "invalid" }, 400);
+}

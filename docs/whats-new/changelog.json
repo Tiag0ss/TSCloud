@@ -19,7 +19,8 @@
         "Public OAuth2 API with Swagger documentation for listing, downloading, and uploading files",
         "Windows installer and Linux AppImage with multi-account sync and a virtual drive",
         "Desktop sync for password-protected folders, with remembered, session-only, or revoked access",
-        "Themes, palettes, and interface languages in Portuguese, English, Spanish, and French"
+        "Themes, palettes, and interface languages in Portuguese, English, Spanish, and French",
+        "Optional two-factor authentication with an authenticator app and one-time recovery codes"
       ]
     }
   ]

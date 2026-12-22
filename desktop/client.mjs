@@ -49,7 +49,14 @@ async function addFromPrompt(accounts) {
   const password = await askSecret("Palavra-passe");
   const folder = path.resolve(await ask("Pasta local", defaultFolder(name)));
   const mode = (await ask("Modo (drive/pasta)", "drive")) === "pasta" ? "folder" : "drive";
-  const session = await login(server, username, password, name);
+  let session;
+  try {
+    session = await login(server, username, password, name);
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== "totp_required") throw error;
+    const totp = await ask("Código de autenticação");
+    session = await login(server, username, password, name, { challenge: error.challenge, totp });
+  }
   accounts.push({
     id: randomUUID(),
     name,

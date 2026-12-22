@@ -3,6 +3,7 @@ import { execute, query } from "./db";
 import { looksLikeEmail, normalizeEmail } from "./identity";
 import { deleteOauthForUser } from "./oauth";
 import { migrate } from "./schema";
+import { deleteTwoFactorForUser } from "./twoFactor";
 
 export type UserRole = "user" | "admin";
 
@@ -14,6 +15,7 @@ export type UserRecord = {
   role: UserRole;
   disabled: boolean;
   quotaBytes: number | null;
+  totpEnabled: boolean;
 };
 
 export type AdminUser = {
@@ -27,9 +29,10 @@ export type AdminUser = {
   files: number;
   folders: number;
   quotaBytes: number | null;
+  totpEnabled: boolean;
 };
 
-const USER_COLUMNS = "id, username, email, password_hash, role, disabled, quota_bytes";
+const USER_COLUMNS = "id, username, email, password_hash, role, disabled, quota_bytes, totp_enabled";
 
 function mapUser(row: RowDataPacket): UserRecord {
   return {
@@ -40,6 +43,7 @@ function mapUser(row: RowDataPacket): UserRecord {
     role: row.role === "admin" ? "admin" : "user",
     disabled: Boolean(row.disabled),
     quotaBytes: row.quota_bytes === null || row.quota_bytes === undefined ? null : Number(row.quota_bytes),
+    totpEnabled: Boolean(row.totp_enabled),
   };
 }
 
@@ -125,13 +129,13 @@ export async function listShareableUsernames(exceptId: string) {
 export async function listAdminUsers() {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    `SELECT u.id, u.username, u.email, u.role, u.disabled, u.quota_bytes, u.created_at,
+    `SELECT u.id, u.username, u.email, u.role, u.disabled, u.quota_bytes, u.totp_enabled, u.created_at,
             COALESCE(SUM(CASE WHEN n.kind = 'file' THEN n.size ELSE 0 END), 0) AS bytes,
             COALESCE(SUM(CASE WHEN n.kind = 'file' THEN 1 ELSE 0 END), 0) AS files,
             COALESCE(SUM(CASE WHEN n.kind = 'folder' AND n.parent_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS folders
      FROM users u
      LEFT JOIN nodes n ON n.owner_id = u.id
-     GROUP BY u.id, u.username, u.email, u.role, u.disabled, u.quota_bytes, u.created_at
+     GROUP BY u.id, u.username, u.email, u.role, u.disabled, u.quota_bytes, u.totp_enabled, u.created_at
      ORDER BY u.created_at ASC, u.username ASC`,
   );
   return rows.map((row) => ({
@@ -145,6 +149,7 @@ export async function listAdminUsers() {
     files: Number(row.files),
     folders: Number(row.folders),
     quotaBytes: row.quota_bytes === null || row.quota_bytes === undefined ? null : Number(row.quota_bytes),
+    totpEnabled: Boolean(row.totp_enabled),
   })) satisfies AdminUser[];
 }
 
@@ -204,6 +209,7 @@ export async function deleteUserRow(id: string) {
   await execute("DELETE FROM share_links WHERE owner_id = ?", [id]);
   await execute("DELETE FROM node_grants WHERE owner_id = ? OR grantee_id = ?", [id, id]);
   await execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
+  await deleteTwoFactorForUser(id);
   await deleteOauthForUser(id);
   await execute("DELETE FROM users WHERE id = ?", [id]);
 }

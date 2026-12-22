@@ -8,11 +8,12 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
 import { migrate } from "@/lib/schema";
 import { createSession, currentUser, destroySession } from "@/lib/session";
+import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
 import { countUsers, emailTaken, findUserById, findUserByLogin, insertUser, setUserEmail, setUserPassword, usernameTaken, userStorageBytes } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
-function publicUser(user: { id: string; username: string; role: "user" | "admin"; email: string | null }) {
-  return { id: user.id, username: user.username, role: user.role, email: user.email };
+function publicUser(user: { id: string; username: string; role: "user" | "admin"; email: string | null; totpEnabled?: boolean }) {
+  return { id: user.id, username: user.username, role: user.role, email: user.email, totpEnabled: Boolean(user.totpEnabled) };
 }
 
 function sessionCookie(request: Request, value: string, maxAge: number) {
@@ -26,7 +27,14 @@ export async function GET(request: Request) {
   if (!user) return json({ user: null });
   const record = await findUserById(user.id);
   if (!record) return json({ user: null });
-  return json({ user: { ...publicUser(record), storageBytes: await userStorageBytes(record.id), quotaBytes: record.quotaBytes } });
+  return json({
+    user: {
+      ...publicUser(record),
+      storageBytes: await userStorageBytes(record.id),
+      quotaBytes: record.quotaBytes,
+      totpEnabled: record.totpEnabled,
+    },
+  });
 }
 
 export async function POST(request: Request) {
@@ -84,6 +92,27 @@ export async function POST(request: Request) {
     await setUserPassword(record.id, await hashPassword(nextPassword), auth.user.sessionId);
     return json({ ok: true });
   }
+  if (action === "totp") {
+    const challenge = readString(body.challenge)?.trim() ?? "";
+    const code = readString(body.code) ?? "";
+    const pending = await readLoginChallenge(challenge, "web");
+    if (!pending) return json({ error: "invalid" }, 400);
+    const attemptKey = `${clientAddress(request)}:totp:${pending.userId}`;
+    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    const record = await findUserById(pending.userId);
+    if (!record || record.disabled || !record.totpEnabled) {
+      await deleteLoginChallenge(challenge);
+      return json({ error: "credentials" }, 401);
+    }
+    if (!(await consumeSecondFactor(record.id, code))) {
+      noteFailure(attemptKey);
+      return json({ error: "totp" }, 401);
+    }
+    clearFailures(attemptKey);
+    await deleteLoginChallenge(challenge);
+    await ensureRoot(record.id);
+    return issue(request, record.id, record.username, record.role, record.email, record.totpEnabled);
+  }
   const username = readString(body.username)?.trim() ?? "";
   const password = readString(body.password) ?? "";
   if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
@@ -105,7 +134,7 @@ export async function POST(request: Request) {
     await insertUser(id, username, email, await hashPassword(password), role);
     await ensureRoot(id);
     clearFailures(attemptKey);
-    return issue(request, id, username, role, email);
+    return issue(request, id, username, role, email, false);
   }
   if (!isUsername(username) && !(looksLikeEmail(username) && normalizeEmail(username))) {
     return json({ error: "invalid" }, 400);
@@ -122,13 +151,24 @@ export async function POST(request: Request) {
     return json({ error: "disabled" }, 403);
   }
   clearFailures(attemptKey);
+  if (row.totpEnabled) {
+    const challenge = await createLoginChallenge(row.id, "web", null);
+    return json({ totpRequired: true, challenge });
+  }
   await ensureRoot(row.id);
-  return issue(request, row.id, row.username, row.role, row.email);
+  return issue(request, row.id, row.username, row.role, row.email, row.totpEnabled);
 }
 
-async function issue(request: Request, id: string, username: string, role: "user" | "admin", email: string | null) {
+async function issue(
+  request: Request,
+  id: string,
+  username: string,
+  role: "user" | "admin",
+  email: string | null,
+  totpEnabled: boolean,
+) {
   const session = await createSession(id);
-  const res = json({ user: { id, username, role, email } });
+  const res = json({ user: { id, username, role, email, totpEnabled } });
   res.headers.append("set-cookie", sessionCookie(request, session.token, 30 * 24 * 60 * 60));
   return res;
 }

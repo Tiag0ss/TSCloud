@@ -14,6 +14,7 @@ type Profile = {
   role: "user" | "admin";
   storageBytes: number;
   quotaBytes: number | null;
+  totpEnabled: boolean;
 };
 
 type ProfileTab = "account" | "security";
@@ -41,6 +42,7 @@ export function ProfilePanel() {
           role: user.role === "admin" ? "admin" : "user",
           storageBytes: typeof user.storageBytes === "number" ? user.storageBytes : 0,
           quotaBytes: typeof user.quotaBytes === "number" ? user.quotaBytes : null,
+          totpEnabled: Boolean(user.totpEnabled),
         });
       })
       .catch(() => {
@@ -70,7 +72,7 @@ export function ProfilePanel() {
         {tab === "account" ? (
           <ProfileAccountForm username={profile.username} email={profile.email} onSaved={(email) => setProfile({ ...profile, email })} />
         ) : (
-          <ProfileSecurity />
+          <ProfileSecurity totpEnabled={profile.totpEnabled} onTotpChanged={(totpEnabled) => setProfile({ ...profile, totpEnabled })} />
         )}
       </div>
     </main>

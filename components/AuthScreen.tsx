@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AuthTotpForm } from "@/components/AuthTotpForm";
 import { BrandLogo } from "@/components/BrandLogo";
 import { UserMenu } from "@/components/UserMenu";
 import { useI18n } from "@/lib/i18n/provider";
@@ -21,6 +22,7 @@ export function AuthScreen({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState("");
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -49,6 +51,11 @@ export function AuthScreen({
     });
     const data = await res.json();
     setBusy(false);
+    if (data.totpRequired && typeof data.challenge === "string") {
+      setPassword("");
+      setChallenge(data.challenge);
+      return;
+    }
     if (!res.ok) {
       setError(
         data.error === "taken"
@@ -87,6 +94,16 @@ export function AuthScreen({
         <div className="mb-6 hidden justify-end lg:flex">
           <UserMenu />
         </div>
+        {challenge ? (
+          <AuthTotpForm
+            challenge={challenge}
+            onReady={onReady}
+            onCancel={() => {
+              setChallenge("");
+              setError("");
+            }}
+          />
+        ) : (
         <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border bg-card p-6 shadow-sm">
           {mode === "forgot" ? (
             <>
@@ -133,6 +150,7 @@ export function AuthScreen({
             </button>
           ) : null}
         </form>
+        )}
       </section>
     </main>
   );

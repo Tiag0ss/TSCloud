@@ -82,6 +82,9 @@ const catalogs = {
     too_many: "Demasiadas tentativas. Tente mais tarde.",
     unlock_failed: "Não foi possível actualizar a pasta protegida.",
     sync: "Não foi possível contactar o servidor.",
+    totp: "Código de autenticação",
+    totp_required: "Introduza o código de autenticação ou um código de recuperação.",
+    bad_totp: "O código de autenticação está incorrecto.",
   },
   en: {
     title: "Drives and folders",
@@ -157,6 +160,9 @@ const catalogs = {
     too_many: "Too many attempts. Try again later.",
     unlock_failed: "Could not update the protected folder.",
     sync: "Could not reach the server.",
+    totp: "Authentication code",
+    totp_required: "Enter the authentication code or a recovery code.",
+    bad_totp: "The authentication code is incorrect.",
   },
   es: {
     title: "Unidades y carpetas",
@@ -232,6 +238,9 @@ const catalogs = {
     too_many: "Demasiados intentos. Inténtelo más tarde.",
     unlock_failed: "No se pudo actualizar la carpeta protegida.",
     sync: "No se pudo contactar el servidor.",
+    totp: "Código de autenticación",
+    totp_required: "Introduzca el código de autenticación o un código de recuperación.",
+    bad_totp: "El código de autenticación es incorrecto.",
   },
   fr: {
     title: "Lecteurs et dossiers",
@@ -307,6 +316,9 @@ const catalogs = {
     too_many: "Trop de tentatives. Réessayez plus tard.",
     unlock_failed: "Impossible de mettre à jour le dossier protégé.",
     sync: "Impossible de joindre le serveur.",
+    totp: "Code d’authentification",
+    totp_required: "Saisissez le code d’authentification ou un code de récupération.",
+    bad_totp: "Le code d’authentification est incorrect.",
   },
 };
 

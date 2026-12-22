@@ -7,7 +7,8 @@ import { migrate } from "@/lib/schema";
 import { newToken, currentUser } from "@/lib/session";
 import { sha256Hex } from "@/lib/crypto";
 import { insertDevice, updateDeviceCursor } from "@/lib/devices";
-import { findUserByLogin } from "@/lib/users";
+import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
+import { findUserById, findUserByLogin } from "@/lib/users";
 import { listProtectedFolders, listSkippedFolders, listSyncNodes, visibleSyncChanges } from "@/lib/sync";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
@@ -20,6 +21,30 @@ export async function POST(request: Request) {
   const username = readString(body.username)?.trim() ?? "";
   const password = readString(body.password) ?? "";
   const name = readString(body.name);
+  const challenge = readString(body.challenge)?.trim() ?? "";
+  const totp = readString(body.totp) ?? "";
+  if (challenge) {
+    const pending = await readLoginChallenge(challenge, "sync");
+    if (!pending) return json({ error: "invalid" }, 400);
+    const attemptKey = `${clientAddress(request)}:totp:${pending.userId}`;
+    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    const user = await findUserById(pending.userId);
+    if (!user || user.disabled || !user.totpEnabled) {
+      await deleteLoginChallenge(challenge);
+      return json({ error: "credentials" }, 401);
+    }
+    if (!(await consumeSecondFactor(user.id, totp))) {
+      noteFailure(attemptKey);
+      return json({ error: "totp" }, 401);
+    }
+    clearFailures(attemptKey);
+    await deleteLoginChallenge(challenge);
+    await ensureRoot(user.id);
+    const token = newToken();
+    const id = randomUUID();
+    await insertDevice(id, user.id, (pending.deviceName || name || "computador").slice(0, 120), sha256Hex(token));
+    return json({ token, deviceId: id });
+  }
   const attemptKey = `${clientAddress(request)}:sync:${username}`;
   if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
   if (!passwordLengthOk(password)) {
@@ -36,6 +61,10 @@ export async function POST(request: Request) {
     return json({ error: "disabled" }, 403);
   }
   clearFailures(attemptKey);
+  if (user.totpEnabled) {
+    const next = await createLoginChallenge(user.id, "sync", (name || "computador").slice(0, 120));
+    return json({ error: "totp_required", challenge: next }, 401);
+  }
   await ensureRoot(user.id);
   const token = newToken();
   const id = randomUUID();
