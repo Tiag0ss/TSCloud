@@ -45,9 +45,9 @@ The stack starts three services:
 
 | Service | Role | Address |
 | --- | --- | --- |
-| `app` | TSCloud web app and API | [http://127.0.0.1:43127](http://127.0.0.1:43127) |
+| `app` | TSCloud web app and API | [http://127.0.0.1:43127](http://127.0.0.1:43127) (or `APP_PORT`) |
 | `mysql` | Catalogue database | internal |
-| `onlyoffice` | Office document editor | [http://127.0.0.1:8088](http://127.0.0.1:8088) |
+| `onlyoffice` | Office document editor | [http://127.0.0.1:8088](http://127.0.0.1:8088) (or `ONLYOFFICE_PORT`) |
 
 ONLYOFFICE can take a few minutes to become ready on first start. Until then, Office files can still be downloaded.
 
@@ -197,14 +197,20 @@ Next.js reads `.env`. Useful variables:
 | Variable | Purpose |
 | --- | --- |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
+| `APP_PORT` | Host port for the TSCloud web app (default `43127`) |
 | `DATA_DIR` | Encrypted file store |
 | `MASTER_KEY_PATH` | Master key file |
+| `ONLYOFFICE_PORT` | Host port for ONLYOFFICE (default `8088`) |
 | `ONLYOFFICE_URL` | Editor URL used by the browser |
 | `ONLYOFFICE_INTERNAL_URL` | Editor URL used by the server |
 | `ONLYOFFICE_JWT_SECRET` | Shared secret with ONLYOFFICE |
 | `APP_INTERNAL_URL` | URL ONLYOFFICE uses to reach TSCloud |
 
 `DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 100 MiB.
+
+If you change `APP_PORT`, also update `APP_INTERNAL_URL` so ONLYOFFICE can call back (for example `http://app:5000` in Docker, or `http://127.0.0.1:5000` on the host).
+
+ONLYOFFICE can also be configured in **Administration → Settings → ONLYOFFICE** (public URL, internal URL, app callback URL, and JWT secret). Values saved there override the environment.
 
 If ONLYOFFICE runs in Docker and the app runs on the host, set `APP_INTERNAL_URL=http://host.docker.internal:43127`.
 

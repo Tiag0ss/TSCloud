@@ -12,7 +12,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (access.locked || access.node.kind !== "file" || !isOfficeName(access.node.name)) {
     return json({ error: "not_office" }, 400);
   }
-  if (!officeConfigured()) return json({ error: "office_unavailable" }, 503);
+  if (!(await officeConfigured())) return json({ error: "office_unavailable" }, 503);
   const reachable = await onlyOfficeReachable();
   if (!reachable) return json({ error: "office_unavailable" }, 503);
   const view = new URL(request.url).searchParams.get("mode") === "view" || access.access === "read";

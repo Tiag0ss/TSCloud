@@ -1,7 +1,8 @@
-import { MAX_UPLOAD_BYTES, onlyOfficeInternalUrl, onlyOfficeJwtSecret } from "@/lib/config";
+import { MAX_UPLOAD_BYTES } from "@/lib/config";
 import { json } from "@/lib/http";
 import { errorMessage, logger } from "@/lib/logger";
 import { getNode, writeFileNode } from "@/lib/nodes";
+import { officeRuntime } from "@/lib/officeSettings";
 import { UploadTooLarge } from "@/lib/upload";
 import { readJsonObject, readString } from "@/lib/validate";
 import { jwtVerify } from "jose";
@@ -27,11 +28,9 @@ function asCallback(value: unknown): CallbackPayload | null {
 }
 
 async function readCallback(request: Request): Promise<CallbackPayload | null> {
-  let secret: string;
-  try {
-    secret = onlyOfficeJwtSecret();
-  } catch (error) {
-    logger.warn("office jwt secret missing", { error: errorMessage(error) });
+  const runtime = await officeRuntime();
+  if (!runtime) {
+    logger.warn("office jwt secret missing");
     return null;
   }
   const body = await readJsonObject(request);
@@ -39,7 +38,7 @@ async function readCallback(request: Request): Promise<CallbackPayload | null> {
   const token = bearer(request) || bodyToken;
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"] });
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(runtime.jwtSecret), { algorithms: ["HS256"] });
     if (typeof payload.operation === "string" && payload.operation !== "callback") return null;
     const signed = asCallback(payload.payload && typeof payload.payload === "object" ? payload.payload : payload);
     return signed;
@@ -49,7 +48,9 @@ async function readCallback(request: Request): Promise<CallbackPayload | null> {
   }
 }
 
-function savedFileUrl(raw: string) {
+async function savedFileUrl(raw: string) {
+  const runtime = await officeRuntime();
+  if (!runtime) return null;
   let incoming: URL;
   try {
     incoming = new URL(raw);
@@ -59,7 +60,7 @@ function savedFileUrl(raw: string) {
   }
   if (incoming.protocol !== "http:" && incoming.protocol !== "https:") return null;
   if (!incoming.pathname.startsWith("/cache/")) return null;
-  const base = new URL(onlyOfficeInternalUrl());
+  const base = new URL(runtime.internalUrl);
   return new URL(`${incoming.pathname}${incoming.search}`, base);
 }
 
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
   if (!nodeId || !key.startsWith(`${nodeId}-`)) return json({ error: 1 }, 403);
   if (signed.status !== 2 && signed.status !== 6) return json({ error: 0 });
   if (!signed.url) return json({ error: 1 });
-  const target = savedFileUrl(signed.url);
+  const target = await savedFileUrl(signed.url);
   if (!target) return json({ error: 1 });
   const node = await getNode(nodeId);
   if (!node || node.kind !== "file" || node.trashedAt) return json({ error: 1 });

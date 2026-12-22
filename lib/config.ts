@@ -34,8 +34,14 @@ export function onlyOfficeJwtSecret() {
   return secret;
 }
 
+export function appPort() {
+  const raw = process.env.APP_PORT?.trim() || process.env.PORT?.trim() || "43127";
+  const port = Number(raw);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : 43127;
+}
+
 export function appInternalUrl() {
-  return (process.env.APP_INTERNAL_URL?.trim() || "http://127.0.0.1:43127").replace(/\/$/, "");
+  return (process.env.APP_INTERNAL_URL?.trim() || `http://127.0.0.1:${appPort()}`).replace(/\/$/, "");
 }
 
 export const SESSION_COOKIE = "tscloud_session";

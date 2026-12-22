@@ -1,6 +1,8 @@
 import { purgeExpiredVersionContent } from "@/lib/history";
 import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
+import { onlyOfficeReachable } from "@/lib/office";
+import { isOfficeInput, officePublic, saveOffice } from "@/lib/officeSettings";
 import { historyContentDays, isHistoryContentDays, isShareLinkDays, setHistoryContentDays, setShareLinkDays, shareLinkDays } from "@/lib/settings";
 import { isSmtpInput, saveSmtp, smtpPublic } from "@/lib/smtp";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
@@ -19,10 +21,30 @@ function smtpFromBody(value: unknown) {
   return { host, port, user, password, from, fromName, secure };
 }
 
+function officeFromBody(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  const url = readString(body.url)?.trim() ?? "";
+  const internalUrl = readString(body.internalUrl)?.trim() ?? "";
+  const appInternalUrl = readString(body.appInternalUrl)?.trim() ?? "";
+  const jwtSecret = readString(body.jwtSecret);
+  return { url, internalUrl, appInternalUrl, jwtSecret };
+}
+
+async function settingsPayload() {
+  const office = await officePublic();
+  return {
+    historyContentDays: await historyContentDays(),
+    shareLinkDays: await shareLinkDays(),
+    smtp: await smtpPublic(),
+    office: { ...office, reachable: office.jwtSecretSet ? await onlyOfficeReachable() : false },
+  };
+}
+
 export async function GET(request: Request) {
   const auth = await requireAdmin(request);
   if ("error" in auth) return auth.error;
-  return json({ historyContentDays: await historyContentDays(), shareLinkDays: await shareLinkDays(), smtp: await smtpPublic() });
+  return json(await settingsPayload());
 }
 
 export async function PATCH(request: Request) {
@@ -59,6 +81,29 @@ export async function PATCH(request: Request) {
       secure: smtp.secure,
     });
   }
-  if (body.historyContentDays === undefined && body.smtp === undefined && body.shareLinkDays === undefined) return json({ error: "invalid" }, 400);
-  return json({ historyContentDays: await historyContentDays(), shareLinkDays: await shareLinkDays(), smtp: await smtpPublic() });
+  if (body.office !== undefined) {
+    const office = officeFromBody(body.office);
+    if (!office || !isOfficeInput(office)) return json({ error: "invalid" }, 400);
+    const current = await officePublic();
+    if (!office.jwtSecret && !current.jwtSecretSet) return json({ error: "invalid" }, 400);
+    if (office.jwtSecret !== undefined && office.jwtSecret.length > 0 && office.jwtSecret.length < 16) {
+      return json({ error: "invalid" }, 400);
+    }
+    if (office.jwtSecret !== undefined && office.jwtSecret.length > 255) return json({ error: "invalid" }, 400);
+    await saveOffice({
+      url: office.url,
+      internalUrl: office.internalUrl,
+      appInternalUrl: office.appInternalUrl,
+      jwtSecret: office.jwtSecret || undefined,
+    });
+  }
+  if (
+    body.historyContentDays === undefined
+    && body.smtp === undefined
+    && body.shareLinkDays === undefined
+    && body.office === undefined
+  ) {
+    return json({ error: "invalid" }, 400);
+  }
+  return json(await settingsPayload());
 }

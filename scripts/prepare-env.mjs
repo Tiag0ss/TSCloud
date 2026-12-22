@@ -7,6 +7,8 @@ if (existsSync(".env")) {
 }
 
 const secret = () => randomBytes(24).toString("base64url");
+const appPort = "43127";
+const onlyOfficePort = "8088";
 const lines = [
   `DB_PASSWORD=${secret()}`,
   `DB_ROOT_PASSWORD=${secret()}`,
@@ -14,6 +16,11 @@ const lines = [
   "DB_HOST=127.0.0.1",
   "DB_USER=tscloud",
   "DB_NAME=tscloud",
+  `APP_PORT=${appPort}`,
+  `ONLYOFFICE_PORT=${onlyOfficePort}`,
+  `ONLYOFFICE_URL=http://127.0.0.1:${onlyOfficePort}`,
+  "ONLYOFFICE_INTERNAL_URL=http://onlyoffice",
+  `APP_INTERNAL_URL=http://app:${appPort}`,
   "",
 ];
 writeFileSync(".env", lines.join("\n"), { mode: 0o600 });
