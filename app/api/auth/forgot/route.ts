@@ -16,8 +16,8 @@ export async function POST(request: Request) {
   const valid = isUsername(identifier) || (looksLikeEmail(identifier) && Boolean(normalizeEmail(identifier)));
   if (!valid) return json({ error: "invalid" }, 400);
   const attemptKey = `${clientAddress(request)}:forgot:${identifier.toLowerCase()}`;
-  if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
-  noteFailure(attemptKey);
+  if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+  await noteFailure(attemptKey);
   await requestPasswordReset(identifier, requestOrigin(request));
   return json({ ok: true });
 }

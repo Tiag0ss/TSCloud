@@ -3,6 +3,7 @@ import { json, refuseCrossSite } from "@/lib/http";
 import { getNode, lockDeviceFolder, unlockDeviceFolder } from "@/lib/nodes";
 import { passwordLengthOk } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { readJsonObject, readString } from "@/lib/validate";
 
 export async function POST(request: Request) {
@@ -10,8 +11,14 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
   const auth = await requireUser(request);
   if ("error" in auth) return auth.error;
-  const body = await readJsonObject(request);
-  if (!body) return json({ error: "invalid" }, 400);
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+  let body: Record<string, unknown>;
+  try {
+    body = readEncryptedAuthBody(raw);
+  } catch {
+    return json({ error: "encryption_required" }, 400);
+  }
   const folderId = readString(body.folderId)?.trim() ?? "";
   const password = readString(body.password) ?? "";
   if (!folderId || !passwordLengthOk(password)) return json({ error: "invalid" }, 400);
@@ -20,13 +27,13 @@ export async function POST(request: Request) {
     return json({ error: "not_found" }, 404);
   }
   const attemptKey = `${clientAddress(request)}:device-folder:${folder.id}`;
-  if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+  if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
   const ok = await unlockDeviceFolder(auth.user.sessionId, folder, password);
   if (!ok) {
-    noteFailure(attemptKey);
+    await noteFailure(attemptKey);
     return json({ error: "bad_password" }, 403);
   }
-  clearFailures(attemptKey);
+  await clearFailures(attemptKey);
   return json({ ok: true });
 }
 

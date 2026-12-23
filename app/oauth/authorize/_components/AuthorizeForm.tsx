@@ -10,12 +10,14 @@ export function AuthorizeForm() {
   const { t } = useI18n();
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [clientName, setClientName] = useState("");
   const [scope, setScope] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   async function load() {
     const auth = await fetch("/api/auth").then((res) => res.json());
+    setRegistrationOpen(auth.registrationOpen === true);
     if (!auth.user) {
       setSignedIn(false);
       setReady(true);
@@ -40,6 +42,7 @@ export function AuthorizeForm() {
     void (async () => {
       const auth = await fetch("/api/auth").then((res) => res.json());
       if (cancelled) return;
+      setRegistrationOpen(auth.registrationOpen === true);
       if (!auth.user) {
         setSignedIn(false);
         setReady(true);
@@ -90,7 +93,7 @@ export function AuthorizeForm() {
   }
 
   if (!ready) return <p className="flex min-h-screen items-center justify-center text-muted-foreground">{t("loading")}</p>;
-  if (!signedIn) return <AuthScreen onReady={() => void load()} />;
+  if (!signedIn) return <AuthScreen registrationOpen={registrationOpen} onReady={() => void load()} />;
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-4 px-4">

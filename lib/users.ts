@@ -228,6 +228,11 @@ export async function userStorageBytes(userId: string) {
   return Number(rows[0]?.bytes ?? 0);
 }
 
+export async function updatePasswordHash(id: string, passwordHash: string) {
+  await migrate();
+  await execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, id]);
+}
+
 export async function setUserPassword(id: string, passwordHash: string, keepSessionId?: string) {
   await migrate();
   await execute(

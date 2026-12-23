@@ -12,11 +12,14 @@ import { useI18n } from "@/lib/i18n/provider";
 
 export function AuthScreen({
   onReady,
+  registrationOpen,
 }: {
   onReady: (username: string, role: "user" | "admin", email: string | null) => void;
+  registrationOpen: boolean;
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const activeMode = !registrationOpen && mode === "register" ? "login" : mode;
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +33,7 @@ export function AuthScreen({
     setBusy(true);
     setError("");
     setNotice("");
-    if (mode === "forgot") {
+    if (activeMode === "forgot") {
       const res = await fetch("/api/auth/forgot", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -49,7 +52,7 @@ export function AuthScreen({
     try {
       res = await postEncryptedAuth(
         "/api/auth",
-        mode === "register" ? { action: mode, username, email, password } : { action: mode, username, password },
+        activeMode === "register" ? { action: activeMode, username, email, password } : { action: activeMode, username, password },
       );
     } catch {
       setBusy(false);
@@ -75,9 +78,11 @@ export function AuthScreen({
                 ? t("tooMany")
                 : data.error === "disabled"
                   ? t("accountDisabled")
-                  : data.error === "locked"
+                    : data.error === "locked"
                     ? t("accountLocked")
-                    : t("badLogin"),
+                    : data.error === "registration_closed"
+                      ? t("registrationClosed")
+                      : t("badLogin"),
       );
       return;
     }
@@ -114,46 +119,48 @@ export function AuthScreen({
           />
         ) : (
         <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl border bg-card p-6 shadow-sm">
-          {mode === "forgot" ? (
+          {activeMode === "forgot" ? (
             <>
               <h1 className="font-medium">{t("resetPassword")}</h1>
               <p className="text-sm text-muted-foreground">{t("forgotPasswordLead")}</p>
             </>
           ) : (
             <div className="flex gap-2">
-              <Button type="button" variant={mode === "login" ? "default" : "outline"} onClick={() => setMode("login")}>
+              <Button type="button" variant={activeMode === "login" ? "default" : "outline"} onClick={() => setMode("login")}>
                 {t("login")}
               </Button>
-              <Button type="button" variant={mode === "register" ? "default" : "outline"} onClick={() => setMode("register")}>
-                {t("register")}
-              </Button>
+              {registrationOpen ? (
+                <Button type="button" variant={activeMode === "register" ? "default" : "outline"} onClick={() => setMode("register")}>
+                  {t("register")}
+                </Button>
+              ) : null}
             </div>
           )}
-          <Label htmlFor="username">{mode === "login" || mode === "forgot" ? t("usernameOrEmail") : t("username")}</Label>
+          <Label htmlFor="username">{activeMode === "login" || activeMode === "forgot" ? t("usernameOrEmail") : t("username")}</Label>
           <Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-          {mode === "register" ? (
+          {activeMode === "register" ? (
             <>
               <Label htmlFor="email">{t("email")}</Label>
               <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </>
           ) : null}
-          {mode === "forgot" ? null : (
+          {activeMode === "forgot" ? null : (
             <>
               <Label htmlFor="password">{t("password")}</Label>
-              <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
+              <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={activeMode === "login" ? "current-password" : "new-password"} />
             </>
           )}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           {notice ? <p className="text-sm text-muted-foreground">{notice}</p> : null}
           <Button type="submit" disabled={busy}>
-            {busy ? t("loading") : mode === "login" ? t("login") : mode === "register" ? t("register") : t("resetPassword")}
+            {busy ? t("loading") : activeMode === "login" ? t("login") : activeMode === "register" ? t("register") : t("resetPassword")}
           </Button>
-          {mode === "login" ? (
+          {activeMode === "login" ? (
             <button type="button" className="text-left text-sm text-muted-foreground hover:text-foreground" onClick={() => { setMode("forgot"); setError(""); setNotice(""); }}>
               {t("forgotPassword")}
             </button>
           ) : null}
-          {mode === "forgot" ? (
+          {activeMode === "forgot" ? (
             <button type="button" className="text-left text-sm text-muted-foreground hover:text-foreground" onClick={() => { setMode("login"); setError(""); setNotice(""); }}>
               {t("login")}
             </button>

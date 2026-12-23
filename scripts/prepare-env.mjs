@@ -21,6 +21,7 @@ const lines = [
   `ONLYOFFICE_URL=http://127.0.0.1:${onlyOfficePort}`,
   "ONLYOFFICE_INTERNAL_URL=http://onlyoffice",
   `APP_INTERNAL_URL=http://app:${appPort}`,
+  "TRUST_PROXY=",
   "",
 ];
 writeFileSync(".env", lines.join("\n"), { mode: 0o600 });

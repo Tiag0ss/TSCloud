@@ -4,26 +4,26 @@ when:
 
 steps:
   check:
-    image: node:22-bookworm
+    image: node:26-bookworm
     commands:
       - npm ci
       - npm run lint
       - npm run typecheck
 
   desktop-linux:
-    image: node:22-bookworm
+    image: node:26-bookworm
     commands:
       - apt-get update && apt-get install -y --no-install-recommends gcc pkg-config libfuse-dev ca-certificates && rm -rf /var/lib/apt/lists/*
       - cd desktop && npm ci && npm run dist:linux
 
   desktop-windows:
-    image: node:22-bookworm
+    image: node:26-bookworm
     commands:
       - apt-get update && apt-get install -y --no-install-recommends ca-certificates curl p7zip-full xz-utils wine && rm -rf /var/lib/apt/lists/*
       - sh scripts/ci-desktop-windows.sh
 
   get-version:
-    image: node:22-alpine
+    image: node:26-alpine
     commands:
       # Tag format is V<version>, e.g. V0.1.0 — strip the leading V so the
       # Docker image version matches the git tag exactly.

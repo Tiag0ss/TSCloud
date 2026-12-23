@@ -39,10 +39,11 @@ export async function snapshot(account, since = 0) {
 }
 
 export async function unlockProtectedFolder(account, folderId, password) {
+  const encryptedPayload = await encryptAuthPayload(account.server, { folderId, password });
   const res = await api(account, "/api/sync/unlock", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ folderId, password }),
+    body: JSON.stringify({ encryptedPayload }),
   });
   if (res.status === 403) throw new Error("bad_password");
   if (res.status === 429) throw new Error("too_many");

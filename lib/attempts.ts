@@ -1,38 +1,53 @@
-const WINDOW_MS = 15 * 60 * 1000;
+import type { RowDataPacket } from "mysql2";
+import { execute, query } from "./db";
+import { trustProxy } from "./proxy";
+import { migrate } from "./schema";
+
 const LIMIT = 8;
 
-const hits = new Map<string, { count: number; reset: number }>();
-
-function prune(now: number) {
-  if (hits.size < 5000) return;
-  for (const [key, value] of hits) {
-    if (value.reset <= now) hits.delete(key);
-  }
-}
-
 export function clientAddress(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded || request.headers.get("x-real-ip")?.trim() || "local";
+  if (trustProxy()) {
+    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded) return forwarded.slice(0, 64);
+    const realIp = request.headers.get("x-real-ip")?.trim();
+    if (realIp) return realIp.slice(0, 64);
+  }
+  return "local";
 }
 
-export function tooManyAttempts(key: string, limit = LIMIT) {
-  const now = Date.now();
-  prune(now);
-  const current = hits.get(key);
-  if (!current || current.reset <= now) return false;
-  return current.count >= limit;
+export async function tooManyAttempts(key: string, limit = LIMIT) {
+  await migrate();
+  const rows = await query<RowDataPacket[]>(
+    "SELECT hits, reset_at FROM auth_attempts WHERE attempt_key = ?",
+    [key.slice(0, 255)],
+  );
+  const row = rows[0];
+  if (!row) return false;
+  if (new Date(row.reset_at as string | Date).getTime() <= Date.now()) return false;
+  return Number(row.hits) >= limit;
 }
 
-export function noteFailure(key: string) {
-  const now = Date.now();
-  const current = hits.get(key);
-  if (!current || current.reset <= now) {
-    hits.set(key, { count: 1, reset: now + WINDOW_MS });
+export async function noteFailure(key: string) {
+  await migrate();
+  const trimmed = key.slice(0, 255);
+  const rows = await query<RowDataPacket[]>(
+    "SELECT hits, reset_at FROM auth_attempts WHERE attempt_key = ?",
+    [trimmed],
+  );
+  const row = rows[0];
+  const expired = !row || new Date(row.reset_at as string | Date).getTime() <= Date.now();
+  if (expired) {
+    await execute(
+      `INSERT INTO auth_attempts (attempt_key, hits, reset_at) VALUES (?, 1, DATE_ADD(NOW(), INTERVAL 15 MINUTE))
+       ON DUPLICATE KEY UPDATE hits = 1, reset_at = DATE_ADD(NOW(), INTERVAL 15 MINUTE)`,
+      [trimmed],
+    );
     return;
   }
-  current.count += 1;
+  await execute("UPDATE auth_attempts SET hits = hits + 1 WHERE attempt_key = ?", [trimmed]);
 }
 
-export function clearFailures(key: string) {
-  hits.delete(key);
+export async function clearFailures(key: string) {
+  await migrate();
+  await execute("DELETE FROM auth_attempts WHERE attempt_key = ?", [key.slice(0, 255)]);
 }

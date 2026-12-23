@@ -19,8 +19,8 @@ export async function insertDevice(
 ) {
   await migrate();
   await execute(
-    `INSERT INTO devices (id, user_id, name, token_hash, cursor_id, created_at, last_seen_at, ip)
-     VALUES (?, ?, ?, ?, 0, NOW(), NOW(), ?)`,
+    `INSERT INTO devices (id, user_id, name, token_hash, cursor_id, created_at, last_seen_at, expires_at, ip)
+     VALUES (?, ?, ?, ?, 0, NOW(), NOW(), DATE_ADD(NOW(), INTERVAL 90 DAY), ?)`,
     [id, userId, name, tokenHash, (meta?.ip || "").slice(0, 64) || null],
   );
 }

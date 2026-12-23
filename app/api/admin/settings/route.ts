@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { onlyOfficeReachable } from "@/lib/office";
 import { isOfficeInput, officePublic, saveOffice } from "@/lib/officeSettings";
-import { historyContentDays, isHistoryContentDays, isShareLinkDays, setHistoryContentDays, setShareLinkDays, shareLinkDays } from "@/lib/settings";
+import { allowRegistration, historyContentDays, isHistoryContentDays, isShareLinkDays, setAllowRegistration, setHistoryContentDays, setShareLinkDays, shareLinkDays } from "@/lib/settings";
 import { isSmtpInput, saveSmtp, smtpPublic } from "@/lib/smtp";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
@@ -36,6 +36,7 @@ async function settingsPayload() {
   return {
     historyContentDays: await historyContentDays(),
     shareLinkDays: await shareLinkDays(),
+    allowRegistration: await allowRegistration(),
     smtp: await smtpPublic(),
     office: { ...office, reachable: office.jwtSecretSet ? await onlyOfficeReachable() : false },
   };
@@ -59,6 +60,10 @@ export async function PATCH(request: Request) {
     if (days === undefined || !isHistoryContentDays(days)) return json({ error: "invalid" }, 400);
     await setHistoryContentDays(days);
     await purgeExpiredVersionContent();
+  }
+  if (body.allowRegistration !== undefined) {
+    if (typeof body.allowRegistration !== "boolean") return json({ error: "invalid" }, 400);
+    await setAllowRegistration(body.allowRegistration);
   }
   if (body.shareLinkDays !== undefined) {
     const days = readNumber(body.shareLinkDays);
@@ -102,6 +107,7 @@ export async function PATCH(request: Request) {
     && body.smtp === undefined
     && body.shareLinkDays === undefined
     && body.office === undefined
+    && body.allowRegistration === undefined
   ) {
     return json({ error: "invalid" }, 400);
   }

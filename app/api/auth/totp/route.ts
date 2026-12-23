@@ -31,19 +31,19 @@ export async function POST(request: Request) {
   }
   const action = readString(body.action);
   const attemptKey = `${clientAddress(request)}:totp-setup:${record.id}`;
-  if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+  if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
 
   if (action === "setup") {
     const currentPassword = readString(body.currentPassword) ?? "";
     if (!passwordLengthOk(currentPassword) || currentPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
     if (record.totpEnabled) return json({ error: "enabled" }, 409);
     if (!(await verifyPassword(currentPassword, record.passwordHash))) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "credentials" }, 401);
     }
     const setup = await beginTotpSetup(record.id);
     if (!setup) return json({ error: "invalid" }, 400);
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     return json(setup);
   }
 
@@ -53,10 +53,10 @@ export async function POST(request: Request) {
     const codes = await confirmTotpSetup(record.id, code);
     if (codes === null) return json({ error: "invalid" }, 400);
     if (codes === false) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "totp" }, 401);
     }
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     return json({ recoveryCodes: codes });
   }
 
@@ -66,14 +66,14 @@ export async function POST(request: Request) {
     if (!record.totpEnabled) return json({ error: "invalid" }, 400);
     if (!passwordLengthOk(currentPassword) || currentPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
     if (!(await verifyPassword(currentPassword, record.passwordHash))) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "credentials" }, 401);
     }
     if (!(await consumeSecondFactor(record.id, code))) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "totp" }, 401);
     }
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     await clearTwoFactor(record.id);
     return json({ ok: true });
   }

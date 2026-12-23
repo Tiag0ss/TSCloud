@@ -350,7 +350,7 @@ const en = {
   newFolderPassword: "New folder password",
   currentFolderPasswordNeeded: "Enter the current folder password.",
   wrongFolderPassword: "The folder password is incorrect.",
-  folderPasswordTooShort: "Use a folder password with at least 4 characters.",
+  folderPasswordTooShort: "Use a folder password with at least 8 characters.",
   forgotFolderPassword: "Forgot this folder password?",
   folderRecoverLead: "Confirm with your account password and authentication code. You can set a new folder password or remove protection.",
   folderRecoverOptionalNew: "Leave blank and use Remove password to clear protection.",
@@ -359,6 +359,11 @@ const en = {
   protectedFoldersLead: "Reset folder protection when the owner cannot unlock it.",
   protectedFoldersEmpty: "This account has no protected folders.",
   resetFolderPassword: "Reset password",
+  allowRegistration: "Allow self-registration",
+  allowRegistrationLead: "When this is off, only an administrator can create accounts. The first account can always be created.",
+  registrationClosed: "Registration is closed. Ask an administrator for an account.",
+  accessSettings: "Access",
+  sharePasswordTooShort: "Use a link password with at least 8 characters.",
 };
 
 
@@ -714,7 +719,7 @@ const pt: Catalog = {
   newFolderPassword: "Nova palavra-passe da pasta",
   currentFolderPasswordNeeded: "Introduza a palavra-passe actual da pasta.",
   wrongFolderPassword: "A palavra-passe da pasta está incorrecta.",
-  folderPasswordTooShort: "Use uma palavra-passe da pasta com pelo menos 4 caracteres.",
+  folderPasswordTooShort: "Use uma palavra-passe da pasta com pelo menos 8 caracteres.",
   forgotFolderPassword: "Esqueceu-se da palavra-passe desta pasta?",
   folderRecoverLead: "Confirme com a palavra-passe da conta e o código de autenticação. Pode definir uma nova palavra-passe da pasta ou retirar a protecção.",
   folderRecoverOptionalNew: "Deixe em branco e use Retirar a palavra-passe para limpar a protecção.",
@@ -723,6 +728,11 @@ const pt: Catalog = {
   protectedFoldersLead: "Repor a protecção da pasta quando o dono não consegue desbloquear.",
   protectedFoldersEmpty: "Esta conta não tem pastas protegidas.",
   resetFolderPassword: "Repor palavra-passe",
+  allowRegistration: "Permitir auto-registo",
+  allowRegistrationLead: "Com isto desligado, só um administrador pode criar contas. A primeira conta pode ser sempre criada.",
+  registrationClosed: "O registo está fechado. Peça uma conta a um administrador.",
+  accessSettings: "Acesso",
+  sharePasswordTooShort: "Use uma palavra-passe da ligação com pelo menos 8 caracteres.",
 };
 
 const es: Catalog = {
@@ -1075,7 +1085,7 @@ const es: Catalog = {
   newFolderPassword: "Nueva contraseña de la carpeta",
   currentFolderPasswordNeeded: "Introduzca la contraseña actual de la carpeta.",
   wrongFolderPassword: "La contraseña de la carpeta es incorrecta.",
-  folderPasswordTooShort: "Use una contraseña de carpeta de al menos 4 caracteres.",
+  folderPasswordTooShort: "Use una contraseña de carpeta de al menos 8 caracteres.",
   forgotFolderPassword: "¿Olvidó la contraseña de esta carpeta?",
   folderRecoverLead: "Confirme con la contraseña de la cuenta y el código de autenticación. Puede definir una nueva contraseña de carpeta o quitar la protección.",
   folderRecoverOptionalNew: "Déjela en blanco y use Quitar la contraseña para eliminar la protección.",
@@ -1084,6 +1094,11 @@ const es: Catalog = {
   protectedFoldersLead: "Restablezca la protección de la carpeta cuando el propietario no pueda desbloquearla.",
   protectedFoldersEmpty: "Esta cuenta no tiene carpetas protegidas.",
   resetFolderPassword: "Restablecer contraseña",
+  allowRegistration: "Permitir el autorregistro",
+  allowRegistrationLead: "Si está desactivado, solo un administrador puede crear cuentas. La primera cuenta siempre se puede crear.",
+  registrationClosed: "El registro está cerrado. Pida una cuenta a un administrador.",
+  accessSettings: "Acceso",
+  sharePasswordTooShort: "Use una contraseña del enlace de al menos 8 caracteres.",
 };
 
 const fr: Catalog = {
@@ -1436,7 +1451,7 @@ const fr: Catalog = {
   newFolderPassword: "Nouveau mot de passe du dossier",
   currentFolderPasswordNeeded: "Saisissez le mot de passe actuel du dossier.",
   wrongFolderPassword: "Le mot de passe du dossier est incorrect.",
-  folderPasswordTooShort: "Utilisez un mot de passe de dossier d’au moins 4 caractères.",
+  folderPasswordTooShort: "Utilisez un mot de passe de dossier d’au moins 8 caractères.",
   forgotFolderPassword: "Mot de passe de ce dossier oublié ?",
   folderRecoverLead: "Confirmez avec le mot de passe du compte et le code d’authentification. Vous pouvez définir un nouveau mot de passe de dossier ou retirer la protection.",
   folderRecoverOptionalNew: "Laissez vide et utilisez Retirer le mot de passe pour supprimer la protection.",
@@ -1445,6 +1460,11 @@ const fr: Catalog = {
   protectedFoldersLead: "Réinitialisez la protection du dossier lorsque le propriétaire ne peut pas le déverrouiller.",
   protectedFoldersEmpty: "Ce compte n’a aucun dossier protégé.",
   resetFolderPassword: "Réinitialiser le mot de passe",
+  allowRegistration: "Autoriser l’auto-inscription",
+  allowRegistrationLead: "Lorsque ceci est désactivé, seul un administrateur peut créer des comptes. Le premier compte peut toujours être créé.",
+  registrationClosed: "L’inscription est fermée. Demandez un compte à un administrateur.",
+  accessSettings: "Accès",
+  sharePasswordTooShort: "Utilisez un mot de passe de lien d’au moins 8 caractères.",
 };
 
 export const catalogs: Record<Locale, Catalog> = { en, pt, es, fr };

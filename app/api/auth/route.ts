@@ -5,11 +5,13 @@ import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { isUsername, looksLikeEmail, normalizeEmail } from "@/lib/identity";
 import { ensureRoot } from "@/lib/nodes";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, passwordNeedsRehash, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
+import { requestIsHttps } from "@/lib/proxy";
 import { migrate } from "@/lib/schema";
 import { createSession, currentUser, destroySession } from "@/lib/session";
 import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
+import { allowRegistration } from "@/lib/settings";
 import {
   clearLoginFailures,
   countUsers,
@@ -21,6 +23,7 @@ import {
   noteLoginFailure,
   setUserEmail,
   setUserPassword,
+  updatePasswordHash,
   usernameTaken,
   userStorageBytes,
 } from "@/lib/users";
@@ -31,8 +34,7 @@ function publicUser(user: { id: string; username: string; role: "user" | "admin"
 }
 
 function sessionCookie(request: Request, value: string, maxAge: number) {
-  const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const https = forwarded ? forwarded === "https" : new URL(request.url).protocol === "https:";
+  const https = requestIsHttps(request);
   return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
 }
 
@@ -53,9 +55,10 @@ function decryptBody(body: Record<string, unknown>) {
 
 export async function GET(request: Request) {
   const user = await currentUser(request);
-  if (!user) return json({ user: null });
+  const registrationOpen = (await countUsers()) === 0 || (await allowRegistration());
+  if (!user) return json({ user: null, registrationOpen });
   const record = await findUserById(user.id);
-  if (!record) return json({ user: null });
+  if (!record) return json({ user: null, registrationOpen });
   return json({
     user: {
       ...publicUser(record),
@@ -63,6 +66,7 @@ export async function GET(request: Request) {
       quotaBytes: record.quotaBytes,
       totpEnabled: record.totpEnabled,
     },
+    registrationOpen,
   });
 }
 
@@ -98,12 +102,12 @@ export async function POST(request: Request) {
     if (record.email) {
       const currentPassword = readString(body.currentPassword) ?? "";
       const attemptKey = `${clientAddress(request)}:email:${record.id}`;
-      if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+      if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
       if (!(await verifyPassword(currentPassword, record.passwordHash))) {
-        noteFailure(attemptKey);
+        await noteFailure(attemptKey);
         return json({ error: "credentials" }, 401);
       }
-      clearFailures(attemptKey);
+      await clearFailures(attemptKey);
     }
     if (await emailTaken(email, record.id)) return json({ error: "email_taken" }, 409);
     await setUserEmail(record.id, email);
@@ -118,12 +122,12 @@ export async function POST(request: Request) {
     const nextPassword = readString(body.password) ?? "";
     if (nextPassword.length < 8 || nextPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
     const attemptKey = `${clientAddress(request)}:password:${record.id}`;
-    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
     if (!(await verifyPassword(currentPassword, record.passwordHash))) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "credentials" }, 401);
     }
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     await setUserPassword(record.id, await hashPassword(nextPassword), auth.user.sessionId);
     return json({ ok: true });
   }
@@ -133,21 +137,21 @@ export async function POST(request: Request) {
     const pending = await readLoginChallenge(challenge, "web");
     if (!pending) return json({ error: "invalid" }, 400);
     const attemptKey = `${clientAddress(request)}:totp:${pending.userId}`;
-    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
     const record = await findUserById(pending.userId);
     if (!record || record.disabled || !record.totpEnabled) {
       await deleteLoginChallenge(challenge);
       return json({ error: "credentials" }, 401);
     }
     if (await isUserLocked(record.id)) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "locked" }, 403);
     }
     if (!(await consumeSecondFactor(record.id, code))) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "totp" }, 401);
     }
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     await clearLoginFailures(record.id);
     await deleteLoginChallenge(challenge);
     await ensureRoot(record.id);
@@ -159,48 +163,53 @@ export async function POST(request: Request) {
   if (action === "register") {
     const email = normalizeEmail(readString(body.email) ?? "");
     if (!isUsername(username) || !email) return json({ error: "invalid" }, 400);
+    const firstAccount = (await countUsers()) === 0;
+    if (!firstAccount && !(await allowRegistration())) return json({ error: "registration_closed" }, 403);
     const attemptKey = `${clientAddress(request)}:register:${username}`;
-    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
     if (await usernameTaken(username)) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "taken" }, 409);
     }
     if (await emailTaken(email)) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "email_taken" }, 409);
     }
     const id = randomUUID();
     const role = (await countUsers()) === 0 ? "admin" : "user";
     await insertUser(id, username, email, await hashPassword(password), role);
     await ensureRoot(id);
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     return issue(request, id, username, role, email, false);
   }
   if (!isUsername(username) && !(looksLikeEmail(username) && normalizeEmail(username))) {
     return json({ error: "invalid" }, 400);
   }
   const attemptKey = `${clientAddress(request)}:login:${username.toLowerCase()}`;
-  if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+  if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
   const row = await findUserByLogin(username);
   if (!row) {
-    noteFailure(attemptKey);
+    await noteFailure(attemptKey);
     return json({ error: "credentials" }, 401);
   }
   if (await isUserLocked(row.id)) {
-    noteFailure(attemptKey);
+    await noteFailure(attemptKey);
     return json({ error: "locked" }, 403);
   }
   if (!(await verifyPassword(password, row.passwordHash))) {
-    noteFailure(attemptKey);
+    await noteFailure(attemptKey);
     await noteLoginFailure(row.id);
     return json({ error: "credentials" }, 401);
   }
   if (row.disabled) {
-    noteFailure(attemptKey);
+    await noteFailure(attemptKey);
     return json({ error: "disabled" }, 403);
   }
-  clearFailures(attemptKey);
+  await clearFailures(attemptKey);
   await clearLoginFailures(row.id);
+  if (passwordNeedsRehash(row.passwordHash)) {
+    await updatePasswordHash(row.id, await hashPassword(password));
+  }
   if (row.totpEnabled) {
     const challenge = await createLoginChallenge(row.id, "web", null);
     return json({ totpRequired: true, challenge });

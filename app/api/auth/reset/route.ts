@@ -28,9 +28,9 @@ export async function POST(request: Request) {
   const password = readString(body.password) ?? "";
   if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
   const attemptKey = `${clientAddress(request)}:reset:${token.slice(0, 12)}`;
-  if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+  if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
   if (!(await consumePasswordReset(token, password))) {
-    noteFailure(attemptKey);
+    await noteFailure(attemptKey);
     return json({ error: "invalid_token" }, 400);
   }
   return json({ ok: true });

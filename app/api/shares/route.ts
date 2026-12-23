@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { requireOwnedNode, requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { hashPassword } from "@/lib/password";
@@ -23,8 +24,16 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
   const auth = await requireUser(request);
   if ("error" in auth) return auth.error;
-  const body = await readJsonObject(request);
-  if (!body) return json({ error: "invalid" }, 400);
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+  let body = raw;
+  if (raw.encryptedPayload || typeof raw.password === "string") {
+    try {
+      body = readEncryptedAuthBody(raw);
+    } catch {
+      return json({ error: "encryption_required" }, 400);
+    }
+  }
   const nodeId = readString(body.nodeId);
   const permission = readString(body.permission);
   const password = readString(body.password);
@@ -35,7 +44,7 @@ export async function POST(request: Request) {
   if ("error" in access) return access.error;
   if (access.locked) return json({ error: "locked" }, 423);
   const token = randomBytes(24).toString("hex");
-  if (password && password.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
+  if (password && (password.length < 8 || password.length > MAX_PASSWORD_LENGTH)) return json({ error: "short_password" }, 400);
   const passwordHash = password ? await hashPassword(password) : null;
   await insertShare({
     token,

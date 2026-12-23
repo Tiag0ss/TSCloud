@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SharePeople } from "@/components/drive/SharePeople";
 import type { NodeItem } from "@/components/drive/types";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void }) {
@@ -13,6 +14,7 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
   const [password, setPassword] = useState("");
   const [expiresDays, setExpiresDays] = useState(0);
   const [link, setLink] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -55,17 +57,30 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
         </select>
       </label>
       <Button type="button" onClick={async () => {
-        const res = await fetch("/api/shares", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ nodeId: node.id, permission, password: password || undefined, expiresDays }),
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setPassword("");
-          setLink(`${window.location.origin}/s/${data.token}`);
+        setError("");
+        const payload = { nodeId: node.id, permission, password: password || undefined, expiresDays };
+        let res: Response;
+        try {
+          res = password
+            ? await postEncryptedAuth("/api/shares", payload)
+            : await fetch("/api/shares", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+        } catch {
+          setError(t("secureLoginRequired"));
+          return;
         }
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error === "short_password" ? t("sharePasswordTooShort") : t("error"));
+          return;
+        }
+        setPassword("");
+        setLink(`${window.location.origin}/s/${data.token}`);
       }}>{t("share")}</Button>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {link ? (
         <Button type="button" variant="outline" onClick={async () => { await navigator.clipboard.writeText(link); }}>{t("copyLink")}</Button>
       ) : null}

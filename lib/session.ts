@@ -75,12 +75,16 @@ export async function deviceFromToken(token: string): Promise<AuthUser | null> {
   const rows = await query<RowDataPacket[]>(
     `SELECT d.id AS session_id, u.id, u.username, u.role
      FROM devices d JOIN users u ON u.id = d.user_id
-     WHERE d.token_hash = ? AND u.disabled = 0`,
+     WHERE d.token_hash = ? AND u.disabled = 0
+       AND (d.expires_at IS NULL OR d.expires_at > NOW())`,
     [sha256Hex(token)],
   );
   const row = rows[0];
   if (!row) return null;
-  await execute("UPDATE devices SET last_seen_at = NOW() WHERE id = ?", [row.session_id]);
+  await execute(
+    "UPDATE devices SET last_seen_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY) WHERE id = ?",
+    [row.session_id],
+  );
   return {
     id: row.id as string,
     username: row.username as string,

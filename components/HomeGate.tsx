@@ -11,6 +11,7 @@ type SessionUser = { username: string; role: "user" | "admin"; email: string | n
 export function HomeGate() {
   const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -26,6 +27,7 @@ export function HomeGate() {
               }
             : null,
         );
+        setRegistrationOpen(data.registrationOpen === true);
         setReady(true);
       })
       .catch(() => setReady(true));
@@ -33,7 +35,12 @@ export function HomeGate() {
 
   if (!ready) return <p className="flex min-h-full items-center justify-center text-muted-foreground">{t("loading")}</p>;
   if (!user) {
-    return <AuthScreen onReady={(username, role, email) => setUser({ username, role, email })} />;
+    return (
+      <AuthScreen
+        registrationOpen={registrationOpen}
+        onReady={(username, role, email) => setUser({ username, role, email })}
+      />
+    );
   }
   if (!user.email) {
     return <EmailRequired onSaved={(email) => setUser({ ...user, email })} />;

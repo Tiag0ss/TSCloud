@@ -20,12 +20,13 @@ import { MAX_PASSWORD_LENGTH } from "@/lib/config";
 import { verifyPassword } from "@/lib/password";
 import { consumeSecondFactor, totpEnabled } from "@/lib/twoFactor";
 import { findUserById } from "@/lib/users";
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { readJsonObject, readString } from "@/lib/validate";
 
 function folderPasswordOk(value: string | null | undefined) {
   if (value === null) return true;
   if (value === undefined) return false;
-  return value.length >= 4 && value.length <= MAX_PASSWORD_LENGTH;
+  return value.length >= 8 && value.length <= MAX_PASSWORD_LENGTH;
 }
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -43,8 +44,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const auth = await requireUser(request);
   if ("error" in auth) return auth.error;
   const { id } = await context.params;
-  const body = await readJsonObject(request);
-  if (!body) return json({ error: "invalid" }, 400);
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+  let body = raw;
+  if (raw.encryptedPayload || typeof raw.unlock === "string" || "password" in raw) {
+    try {
+      body = readEncryptedAuthBody(raw);
+    } catch {
+      return json({ error: "encryption_required" }, 400);
+    }
+  }
   const unlock = readString(body.unlock);
   const name = readString(body.name);
   const moving = "parentId" in body;
@@ -54,13 +63,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if ("error" in access) return access.error;
     if (access.node.kind !== "folder") return json({ error: "not_folder" }, 400);
     const attemptKey = `${clientAddress(request)}:folder:${access.node.id}`;
-    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
     const ok = await unlockFolder(auth.user.sessionId, access.node, unlock);
     if (!ok) {
-      noteFailure(attemptKey);
+      await noteFailure(attemptKey);
       return json({ error: "bad_password" }, 403);
     }
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     return json({ ok: true });
   }
   if ("password" in body) {
@@ -73,21 +82,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const accountPassword = readString(body.accountPassword);
     const totpCode = readString(body.totp) ?? readString(body.code) ?? "";
     const attemptKey = `${clientAddress(request)}:folder-pwd:${owned.node.id}`;
-    if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
 
     if (typeof accountPassword === "string") {
       if (!(await totpEnabled(auth.user.id))) return json({ error: "needs_admin" }, 403);
       if (!folderPasswordOk(nextPassword)) return json({ error: "short_password" }, 400);
       const record = await findUserById(auth.user.id);
       if (!record || !(await verifyPassword(accountPassword, record.passwordHash))) {
-        noteFailure(attemptKey);
+        await noteFailure(attemptKey);
         return json({ error: "credentials" }, 401);
       }
       if (!(await consumeSecondFactor(auth.user.id, totpCode))) {
-        noteFailure(attemptKey);
+        await noteFailure(attemptKey);
         return json({ error: "totp" }, 401);
       }
-      clearFailures(attemptKey);
+      await clearFailures(attemptKey);
       await setFolderPassword(owned.node, nextPassword);
       const fresh = await getNode(owned.node.id);
       if (fresh && nextPassword) await unlockFolder(auth.user.sessionId, fresh, nextPassword);
@@ -102,14 +111,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         return json({ error: "current_required" }, 400);
       }
       if (!(await verifyPassword(currentFolderPassword, owned.node.passwordHash))) {
-        noteFailure(attemptKey);
+        await noteFailure(attemptKey);
         return json({ error: "bad_password" }, 403);
       }
     } else if (owned.locked) {
       return json({ error: "locked" }, 423);
     }
 
-    clearFailures(attemptKey);
+    await clearFailures(attemptKey);
     await setFolderPassword(owned.node, nextPassword);
     const fresh = await getNode(owned.node.id);
     if (fresh && nextPassword) await unlockFolder(auth.user.sessionId, fresh, nextPassword);

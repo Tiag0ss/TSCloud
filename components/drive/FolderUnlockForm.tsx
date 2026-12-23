@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { NodeItem } from "@/components/drive/types";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function FolderUnlockForm({
@@ -44,11 +45,14 @@ export function FolderUnlockForm({
   async function unlock() {
     setBusy(true);
     setStatus("");
-    const res = await fetch(`/api/nodes/${node.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ unlock: password }),
-    });
+    let res: Response;
+    try {
+      res = await postEncryptedAuth(`/api/nodes/${node.id}`, { unlock: password }, { method: "PATCH" });
+    } catch {
+      setBusy(false);
+      setStatus(t("secureLoginRequired"));
+      return;
+    }
     setBusy(false);
     if (!res.ok) {
       setStatus(res.status === 429 ? t("tooMany") : t("wrongFolderPassword"));
@@ -60,11 +64,18 @@ export function FolderUnlockForm({
   async function recover(next: string | null) {
     setBusy(true);
     setStatus("");
-    const res = await fetch(`/api/nodes/${node.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: next, accountPassword, totp }),
-    });
+    let res: Response;
+    try {
+      res = await postEncryptedAuth(
+        `/api/nodes/${node.id}`,
+        { password: next, accountPassword, totp },
+        { method: "PATCH" },
+      );
+    } catch {
+      setBusy(false);
+      setStatus(t("secureLoginRequired"));
+      return;
+    }
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {

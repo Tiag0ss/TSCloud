@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export default function SharePage() {
@@ -16,8 +17,8 @@ export default function SharePage() {
   const [payload, setPayload] = useState<{ node: { name: string; kind: string }; permission: string; text: string | null; children?: { id: string; name: string }[] } | null>(null);
   const [text, setText] = useState("");
 
-  async function load(pass = password) {
-    const res = await fetch(`/api/public/${token}`, { headers: pass ? { "x-share-password": pass } : {} });
+  async function load() {
+    const res = await fetch(`/api/public/${token}`);
     const data = await res.json();
     if (res.status === 401) {
       setNeedsPassword(true);
@@ -59,7 +60,24 @@ export default function SharePage() {
       <BrandLogo />
       <h1 className="text-2xl font-semibold">{t("shareTitle")}</h1>
       {needsPassword ? (
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void load(password); }}>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const res = await postEncryptedAuth(`/api/public/${token}`, { password });
+              if (!res.ok) {
+                setError(res.status === 429 ? t("tooMany") : t("wrongPassword"));
+                return;
+              }
+              setPassword("");
+              setError("");
+              await load();
+            } catch {
+              setError(t("secureLoginRequired"));
+            }
+          }}
+        >
           <p>{t("needSharePassword")}</p>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
           <Button type="submit">{t("unlock")}</Button>
@@ -71,7 +89,7 @@ export default function SharePage() {
           <p className="font-medium">{payload.node.name}</p>
           {payload.node.kind === "file" ? (
             <Button variant="outline" onClick={async () => {
-              const res = await fetch(`/api/public/${token}?download=1`, { headers: password ? { "x-share-password": password } : {} });
+              const res = await fetch(`/api/public/${token}?download=1`);
               if (!res.ok) {
                 setError(res.status === 410 ? t("shareExpired") : t("error"));
                 return;
@@ -90,7 +108,7 @@ export default function SharePage() {
               <textarea className="min-h-64 rounded-lg border bg-card p-3 font-mono text-sm" value={text} readOnly={payload.permission !== "edit"} onChange={(e) => setText(e.target.value)} />
               {payload.permission === "edit" ? (
                 <Button onClick={async () => {
-                  await fetch(`/api/public/${token}`, { method: "PUT", headers: password ? { "x-share-password": password } : {}, body: text });
+                  await fetch(`/api/public/${token}`, { method: "PUT", body: text });
                 }}>{t("save")}</Button>
               ) : null}
             </>

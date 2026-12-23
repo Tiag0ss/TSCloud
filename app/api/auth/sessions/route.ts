@@ -2,6 +2,7 @@ import { SESSION_COOKIE } from "@/lib/config";
 import { listUserDevices, revokeUserDevice } from "@/lib/devices";
 import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
+import { requestIsHttps } from "@/lib/proxy";
 import { listUserSessions, revokeUserSession } from "@/lib/session";
 import { readJsonObject, readString } from "@/lib/validate";
 
@@ -32,8 +33,7 @@ export async function DELETE(request: Request) {
       if (!revoked) return json({ error: "not_found" }, 404);
       const res = json({ ok: true, current: true });
       if (match?.[1]) {
-        const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-        const https = forwarded ? forwarded === "https" : new URL(request.url).protocol === "https:";
+        const https = requestIsHttps(request);
         res.headers.append(
           "set-cookie",
           `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${https ? "; Secure" : ""}`,

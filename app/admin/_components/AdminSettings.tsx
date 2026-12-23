@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { AdminHistorySettings } from "@/app/admin/_components/AdminHistorySettings";
 import { AdminOfficeSettings } from "@/app/admin/_components/AdminOfficeSettings";
+import { AdminRegistrationSettings } from "@/app/admin/_components/AdminRegistrationSettings";
 import { AdminShareSettings } from "@/app/admin/_components/AdminShareSettings";
 import { AdminSmtpSettings } from "@/app/admin/_components/AdminSmtpSettings";
 import { AdminTabs } from "@/app/admin/_components/AdminTabs";
 import { useI18n } from "@/lib/i18n/provider";
 
-type SettingsTab = "history" | "email" | "shares" | "office";
+type SettingsTab = "history" | "email" | "shares" | "office" | "access";
 
 export function AdminSettings() {
   const { t } = useI18n();
@@ -22,6 +23,7 @@ export function AdminSettings() {
           { id: "email", label: t("adminEmail") },
           { id: "shares", label: t("shareLink") },
           { id: "office", label: t("officeSettings") },
+          { id: "access", label: t("accessSettings") },
         ]}
         active={tab}
         onChange={setTab}
@@ -32,6 +34,8 @@ export function AdminSettings() {
         <AdminShareSettings />
       ) : tab === "office" ? (
         <AdminOfficeSettings />
+      ) : tab === "access" ? (
+        <AdminRegistrationSettings />
       ) : (
         <AdminSmtpSettings />
       )}

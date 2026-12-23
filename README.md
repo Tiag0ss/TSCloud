@@ -173,7 +173,7 @@ The public file API lives under `/api/v1` and expects a Bearer access token. Sco
 
 ## Run without Docker
 
-You need MySQL 8, Node.js 22, and ONLYOFFICE Document Server if you want to edit Office files in the browser.
+You need MySQL 8, Node.js 26, and ONLYOFFICE Document Server if you want to edit Office files in the browser.
 
 ```bash
 node scripts/prepare-env.mjs
@@ -205,6 +205,7 @@ Next.js reads `.env`. Useful variables:
 | `ONLYOFFICE_INTERNAL_URL` | Editor URL used by the server |
 | `ONLYOFFICE_JWT_SECRET` | Shared secret with ONLYOFFICE |
 | `APP_INTERNAL_URL` | URL ONLYOFFICE uses to reach TSCloud |
+| `TRUST_PROXY` | Set to `1` only when a reverse proxy you control sets `X-Forwarded-*`. Leave empty otherwise. |
 
 `DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 100 MiB.
 

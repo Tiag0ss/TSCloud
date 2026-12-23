@@ -72,6 +72,10 @@ export function decryptAuthPayload(payload: EncryptedAuthPayload): Record<string
   return value as Record<string, unknown>;
 }
 
+export function readSensitiveBody(body: Record<string, unknown>): Record<string, unknown> {
+  return readEncryptedAuthBody(body);
+}
+
 export function readEncryptedAuthBody(body: Record<string, unknown>): Record<string, unknown> {
   const encrypted = body.encryptedPayload;
   if (!encrypted || typeof encrypted !== "object" || Array.isArray(encrypted)) {

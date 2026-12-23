@@ -184,7 +184,16 @@ async function runMigrate() {
   await addColumn("sessions", "ip", "ip VARCHAR(64) NULL");
   await addColumn("devices", "last_seen_at", "last_seen_at DATETIME NULL");
   await addColumn("devices", "ip", "ip VARCHAR(64) NULL");
+  await addColumn("devices", "expires_at", "expires_at DATETIME NULL");
   await execute("UPDATE sessions SET created_at = COALESCE(created_at, DATE_SUB(expires_at, INTERVAL 30 DAY)) WHERE created_at IS NULL");
+  await execute("UPDATE devices SET expires_at = DATE_ADD(COALESCE(last_seen_at, created_at), INTERVAL 90 DAY) WHERE expires_at IS NULL");
+  await execute(`
+    CREATE TABLE IF NOT EXISTS auth_attempts (
+      attempt_key VARCHAR(255) PRIMARY KEY,
+      hits INT NOT NULL,
+      reset_at DATETIME NOT NULL
+    )
+  `);
   await execute(`
     CREATE TABLE IF NOT EXISTS totp_recovery (
       id CHAR(36) PRIMARY KEY,
@@ -290,6 +299,10 @@ async function runMigrate() {
   await execute(
     "INSERT IGNORE INTO app_settings (name, value) VALUES (?, ?)",
     ["share_link_days", "0"],
+  );
+  await execute(
+    "INSERT IGNORE INTO app_settings (name, value) VALUES (?, ?)",
+    ["allow_registration", "0"],
   );
   const admins = await query<RowDataPacket[]>("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
   if (!admins[0]) {

@@ -1,4 +1,6 @@
-import { blobPath, decryptFile } from "@/lib/crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
+import { blobPath, decryptFile, masterKey, sha256Hex } from "@/lib/crypto";
 import { json, refuseCrossSite } from "@/lib/http";
 import { findShareRecord, shareExpired } from "@/lib/shares";
 import {
@@ -11,25 +13,69 @@ import {
 } from "@/lib/nodes";
 import { passwordLengthOk, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
+import { requestIsHttps } from "@/lib/proxy";
 import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, readLimitedText, UploadTooLarge } from "@/lib/upload";
+import { readJsonObject, readString } from "@/lib/validate";
 
-function sharePassword(request: Request) {
-  return request.headers.get("x-share-password") ?? "";
+function shareCookieName(token: string) {
+  return `tscloud_s_${sha256Hex(token).slice(0, 16)}`;
+}
+
+async function shareUnlockValue(token: string, passwordHash: string) {
+  const master = await masterKey();
+  return createHmac("sha256", master).update(`share:${token}:${passwordHash}`).digest("hex");
+}
+
+function readCookie(request: Request, name: string) {
+  const cookie = request.headers.get("cookie") ?? "";
+  const match = cookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
+  return match?.[1] ?? "";
+}
+
+function shareCookie(request: Request, name: string, value: string, maxAge: number) {
+  const https = requestIsHttps(request);
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
 }
 
 async function shareUnlocked(request: Request, token: string, passwordHash: string | null) {
   if (!passwordHash) return true;
-  const attemptKey = `${clientAddress(request)}:share:${token}`;
-  if (tooManyAttempts(attemptKey)) return "limited" as const;
-  const password = sharePassword(request);
-  if (!password) return false;
-  if (!passwordLengthOk(password) || !(await verifyPassword(password, passwordHash))) {
-    noteFailure(attemptKey);
-    return false;
+  const expected = await shareUnlockValue(token, passwordHash);
+  const got = readCookie(request, shareCookieName(token));
+  if (!got || got.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+}
+
+export async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
+  const blocked = refuseCrossSite(request);
+  if (blocked) return blocked;
+  const { token } = await context.params;
+  const share = await findShareRecord(token);
+  if (!share) return json({ error: "not_found" }, 404);
+  if (shareExpired(share)) return json({ error: "expired" }, 410);
+  if (!share.passwordHash) return json({ ok: true });
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+  let body: Record<string, unknown>;
+  try {
+    body = readEncryptedAuthBody(raw);
+  } catch {
+    return json({ error: "encryption_required" }, 400);
   }
-  clearFailures(attemptKey);
-  return true;
+  const password = readString(body.password) ?? "";
+  const attemptKey = `${clientAddress(request)}:share:${token}`;
+  if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+  if (!passwordLengthOk(password) || !(await verifyPassword(password, share.passwordHash))) {
+    await noteFailure(attemptKey);
+    return json({ error: "password_required", needsPassword: true }, 401);
+  }
+  await clearFailures(attemptKey);
+  const res = json({ ok: true });
+  res.headers.append(
+    "set-cookie",
+    shareCookie(request, shareCookieName(token), await shareUnlockValue(token, share.passwordHash), 12 * 60 * 60),
+  );
+  return res;
 }
 
 export async function GET(request: Request, context: { params: Promise<{ token: string }> }) {
@@ -38,7 +84,6 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
   if (!share) return json({ error: "not_found" }, 404);
   if (shareExpired(share)) return json({ error: "expired" }, 410);
   const unlocked = await shareUnlocked(request, token, share.passwordHash);
-  if (unlocked === "limited") return json({ error: "too_many" }, 429);
   if (!unlocked) return json({ error: "password_required", needsPassword: true }, 401);
   const node = await getNode(share.nodeId);
   if (!node || node.trashedAt) return json({ error: "not_found" }, 404);
@@ -82,7 +127,6 @@ export async function PUT(request: Request, context: { params: Promise<{ token: 
   if (shareExpired(share)) return json({ error: "expired" }, 410);
   if (share.permission !== "edit") return json({ error: "read_only" }, 403);
   const unlocked = await shareUnlocked(request, token, share.passwordHash);
-  if (unlocked === "limited") return json({ error: "too_many" }, 429);
   if (!unlocked) return json({ error: "password_required" }, 401);
   const node = await getNode(share.nodeId);
   if (!node || node.trashedAt || node.kind !== "file") return json({ error: "not_file" }, 400);
