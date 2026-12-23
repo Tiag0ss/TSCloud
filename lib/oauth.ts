@@ -50,7 +50,10 @@ export function isRedirectUri(value: string) {
   try {
     const url = new URL(value);
     if (url.hash) return false;
-    return url.protocol === "https:" || url.protocol === "http:";
+    if (url.protocol === "https:") return true;
+    if (url.protocol !== "http:") return false;
+    const host = url.hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
   } catch {
     return false;
   }

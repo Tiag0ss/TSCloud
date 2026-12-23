@@ -1,3 +1,4 @@
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { MAX_PASSWORD_LENGTH } from "@/lib/config";
 import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
@@ -20,8 +21,14 @@ export async function POST(request: Request) {
   if ("error" in auth) return auth.error;
   const record = await findUserById(auth.user.id);
   if (!record) return json({ error: "unauthorized" }, 401);
-  const body = await readJsonObject(request);
-  if (!body) return json({ error: "invalid" }, 400);
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+  let body: Record<string, unknown>;
+  try {
+    body = readEncryptedAuthBody(raw);
+  } catch {
+    return json({ error: "encryption_required" }, 400);
+  }
   const action = readString(body.action);
   const attemptKey = `${clientAddress(request)}:totp-setup:${record.id}`;
   if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);

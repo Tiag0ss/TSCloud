@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandLogo } from "@/components/BrandLogo";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function EmailRequired({ onSaved }: { onSaved: (email: string) => void }) {
@@ -21,11 +22,14 @@ export function EmailRequired({ onSaved }: { onSaved: (email: string) => void })
           event.preventDefault();
           setBusy(true);
           setError("");
-          const res = await fetch("/api/auth", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ action: "email", email }),
-          });
+          let res: Response;
+          try {
+            res = await postEncryptedAuth("/api/auth", { action: "email", email });
+          } catch {
+            setBusy(false);
+            setError(t("secureLoginRequired"));
+            return;
+          }
           const data = await res.json();
           setBusy(false);
           if (!res.ok) {

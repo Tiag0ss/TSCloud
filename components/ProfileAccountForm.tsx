@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function ProfileAccountForm({
@@ -28,11 +29,14 @@ export function ProfileAccountForm({
   async function saveEmail() {
     setBusy(true);
     setDialogStatus("");
-    const res = await fetch("/api/auth", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "email", email: nextEmail, currentPassword }),
-    });
+    let res: Response;
+    try {
+      res = await postEncryptedAuth("/api/auth", { action: "email", email: nextEmail, currentPassword });
+    } catch {
+      setBusy(false);
+      setDialogStatus(t("secureLoginRequired"));
+      return;
+    }
     const data = await res.json();
     setBusy(false);
     if (!res.ok) {

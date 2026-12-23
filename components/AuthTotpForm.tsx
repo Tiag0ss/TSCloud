@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AuthTotpForm({
@@ -27,15 +28,23 @@ export function AuthTotpForm({
         event.preventDefault();
         setBusy(true);
         setError("");
-        const res = await fetch("/api/auth", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "totp", challenge, code }),
-        });
+        let res: Response;
+        try {
+          res = await postEncryptedAuth("/api/auth", { action: "totp", challenge, code });
+        } catch {
+          setBusy(false);
+          setError(t("secureLoginRequired"));
+          return;
+        }
         const data = await res.json();
         setBusy(false);
         if (!res.ok) {
-          setError(res.status === 429 ? t("tooMany") : data.error === "totp" ? t("wrongTotp") : t("badLogin"));
+          setError(
+            res.status === 429 ? t("tooMany")
+              : data.error === "totp" ? t("wrongTotp")
+                : data.error === "locked" ? t("accountLocked")
+                  : t("badLogin"),
+          );
           return;
         }
         onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null);

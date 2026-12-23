@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { AuthTotpForm } from "@/components/AuthTotpForm";
 import { BrandLogo } from "@/components/BrandLogo";
 import { UserMenu } from "@/components/UserMenu";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AuthScreen({
@@ -44,11 +45,17 @@ export function AuthScreen({
       setNotice(t("forgotPasswordSent"));
       return;
     }
-    const res = await fetch("/api/auth", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(mode === "register" ? { action: mode, username, email, password } : { action: mode, username, password }),
-    });
+    let res: Response;
+    try {
+      res = await postEncryptedAuth(
+        "/api/auth",
+        mode === "register" ? { action: mode, username, email, password } : { action: mode, username, password },
+      );
+    } catch {
+      setBusy(false);
+      setError(t("secureLoginRequired"));
+      return;
+    }
     const data = await res.json();
     setBusy(false);
     if (data.totpRequired && typeof data.challenge === "string") {
@@ -62,13 +69,15 @@ export function AuthScreen({
           ? t("taken")
           : data.error === "email_taken"
             ? t("emailTaken")
-            : data.error === "invalid"
+            : data.error === "invalid" || data.error === "encryption_required"
               ? t("invalidAccount")
               : data.error === "too_many"
                 ? t("tooMany")
                 : data.error === "disabled"
                   ? t("accountDisabled")
-                  : t("badLogin"),
+                  : data.error === "locked"
+                    ? t("accountLocked")
+                    : t("badLogin"),
       );
       return;
     }

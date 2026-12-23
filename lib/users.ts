@@ -166,7 +166,47 @@ export async function setUserQuota(id: string, quotaBytes: number | null) {
 export async function setUserDisabled(id: string, disabled: boolean) {
   await migrate();
   await execute("UPDATE users SET disabled = ? WHERE id = ?", [disabled ? 1 : 0, id]);
-  if (disabled) await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+  if (disabled) {
+    await execute("DELETE FROM folder_unlocks WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)", [id]);
+    await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
+    await execute("DELETE FROM device_unlocks WHERE device_id IN (SELECT id FROM devices WHERE user_id = ?)", [id]);
+    await execute("DELETE FROM devices WHERE user_id = ?", [id]);
+    await execute("DELETE FROM login_challenges WHERE user_id = ?", [id]);
+    await deleteOauthForUser(id);
+  } else {
+    await execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", [id]);
+  }
+}
+
+const LOCKOUT_FAILURES = 10;
+const LOCKOUT_MINUTES = 15;
+
+export async function isUserLocked(userId: string) {
+  await migrate();
+  const rows = await query<RowDataPacket[]>(
+    "SELECT locked_until FROM users WHERE id = ? AND locked_until IS NOT NULL AND locked_until > NOW()",
+    [userId],
+  );
+  return Boolean(rows[0]);
+}
+
+export async function noteLoginFailure(userId: string) {
+  await migrate();
+  await execute(
+    `UPDATE users
+     SET failed_logins = failed_logins + 1,
+         locked_until = CASE
+           WHEN failed_logins + 1 >= ? THEN DATE_ADD(NOW(), INTERVAL ? MINUTE)
+           ELSE locked_until
+         END
+     WHERE id = ?`,
+    [LOCKOUT_FAILURES, LOCKOUT_MINUTES, userId],
+  );
+}
+
+export async function clearLoginFailures(userId: string) {
+  await migrate();
+  await execute("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", [userId]);
 }
 
 export async function setUserRole(id: string, role: UserRole) {
@@ -190,13 +230,25 @@ export async function userStorageBytes(userId: string) {
 
 export async function setUserPassword(id: string, passwordHash: string, keepSessionId?: string) {
   await migrate();
-  await execute("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, id]);
+  await execute(
+    "UPDATE users SET password_hash = ?, failed_logins = 0, locked_until = NULL WHERE id = ?",
+    [passwordHash, id],
+  );
   if (keepSessionId) {
+    await execute(
+      "DELETE FROM folder_unlocks WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ? AND id <> ?)",
+      [id, keepSessionId],
+    );
     await execute("DELETE FROM sessions WHERE user_id = ? AND id <> ?", [id, keepSessionId]);
   } else {
+    await execute("DELETE FROM folder_unlocks WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)", [id]);
     await execute("DELETE FROM sessions WHERE user_id = ?", [id]);
   }
+  await execute("DELETE FROM device_unlocks WHERE device_id IN (SELECT id FROM devices WHERE user_id = ?)", [id]);
+  await execute("DELETE FROM devices WHERE user_id = ?", [id]);
   await execute("DELETE FROM password_resets WHERE user_id = ?", [id]);
+  await execute("DELETE FROM login_challenges WHERE user_id = ?", [id]);
+  await deleteOauthForUser(id);
 }
 
 export async function deleteUserRow(id: string) {

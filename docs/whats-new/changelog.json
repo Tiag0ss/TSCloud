@@ -22,7 +22,8 @@
         "Themes, palettes, and interface languages in Portuguese, English, Spanish, and French",
         "Optional two-factor authentication with an authenticator app and one-time recovery codes",
         "Protected folder password change, recovery with 2FA, and administrator reset when 2FA is off",
-        "Configurable app and ONLYOFFICE ports via environment, plus ONLYOFFICE URL and JWT settings in administration"
+        "Configurable app and ONLYOFFICE ports via environment, plus ONLYOFFICE URL and JWT settings in administration",
+        "Hardened authentication: encrypted login payloads, security headers, account lockout, session and device management, and stricter OAuth redirects"
       ]
     }
   ]

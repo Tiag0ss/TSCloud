@@ -7,6 +7,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function ResetPasswordForm() {
@@ -57,11 +58,14 @@ export function ResetPasswordForm() {
         }
         setBusy(true);
         setError("");
-        const res = await fetch("/api/auth/reset", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ token, password }),
-        });
+        let res: Response;
+        try {
+          res = await postEncryptedAuth("/api/auth/reset", { token, password });
+        } catch {
+          setBusy(false);
+          setError(t("secureLoginRequired"));
+          return;
+        }
         const data = await res.json();
         setBusy(false);
         if (!res.ok) {

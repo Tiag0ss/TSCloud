@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
+import { ProfileSessions } from "@/components/ProfileSessions";
 import { ProfileTwoFactor } from "@/components/ProfileTwoFactor";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -19,6 +20,7 @@ export function ProfileSecurity({ totpEnabled, onTotpChanged }: { totpEnabled: b
         )}
       </section>
       <ProfileTwoFactor enabled={totpEnabled} onChanged={onTotpChanged} />
+      <ProfileSessions />
     </div>
   );
 }

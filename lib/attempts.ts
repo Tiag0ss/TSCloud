@@ -15,12 +15,12 @@ export function clientAddress(request: Request) {
   return forwarded || request.headers.get("x-real-ip")?.trim() || "local";
 }
 
-export function tooManyAttempts(key: string) {
+export function tooManyAttempts(key: string, limit = LIMIT) {
   const now = Date.now();
   prune(now);
   const current = hits.get(key);
   if (!current || current.reset <= now) return false;
-  return current.count >= LIMIT;
+  return current.count >= limit;
 }
 
 export function noteFailure(key: string) {

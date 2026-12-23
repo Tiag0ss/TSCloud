@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function ChangePasswordForm({ onDone, actionsEnd = false }: { onDone: () => void; actionsEnd?: boolean }) {
@@ -29,11 +30,14 @@ export function ChangePasswordForm({ onDone, actionsEnd = false }: { onDone: () 
         }
         setBusy(true);
         setStatus("");
-        const res = await fetch("/api/auth", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "password", currentPassword, password }),
-        });
+        let res: Response;
+        try {
+          res = await postEncryptedAuth("/api/auth", { action: "password", currentPassword, password });
+        } catch {
+          setBusy(false);
+          setStatus(t("secureLoginRequired"));
+          return;
+        }
         setBusy(false);
         if (!res.ok) {
           setStatus(res.status === 429 ? t("tooMany") : res.status === 401 ? t("wrongPassword") : t("error"));

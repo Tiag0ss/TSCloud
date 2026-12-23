@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { SESSION_COOKIE, MAX_PASSWORD_LENGTH } from "@/lib/config";
 import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
@@ -9,7 +10,20 @@ import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/li
 import { migrate } from "@/lib/schema";
 import { createSession, currentUser, destroySession } from "@/lib/session";
 import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
-import { countUsers, emailTaken, findUserById, findUserByLogin, insertUser, setUserEmail, setUserPassword, usernameTaken, userStorageBytes } from "@/lib/users";
+import {
+  clearLoginFailures,
+  countUsers,
+  emailTaken,
+  findUserById,
+  findUserByLogin,
+  insertUser,
+  isUserLocked,
+  noteLoginFailure,
+  setUserEmail,
+  setUserPassword,
+  usernameTaken,
+  userStorageBytes,
+} from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
 function publicUser(user: { id: string; username: string; role: "user" | "admin"; email: string | null; totpEnabled?: boolean }) {
@@ -20,6 +34,21 @@ function sessionCookie(request: Request, value: string, maxAge: number) {
   const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const https = forwarded ? forwarded === "https" : new URL(request.url).protocol === "https:";
   return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
+}
+
+function sessionMeta(request: Request) {
+  return {
+    userAgent: request.headers.get("user-agent"),
+    ip: clientAddress(request),
+  };
+}
+
+function decryptBody(body: Record<string, unknown>) {
+  try {
+    return readEncryptedAuthBody(body);
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(request: Request) {
@@ -41,10 +70,11 @@ export async function POST(request: Request) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
   await migrate();
-  const body = await readJsonObject(request);
-  if (!body) return json({ error: "invalid" }, 400);
-  const action = readString(body.action);
-  if (action === "logout") {
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+
+  const actionHint = readString(raw.action);
+  if (actionHint === "logout") {
     const cookie = request.headers.get("cookie") ?? "";
     const match = cookie.match(new RegExp(`(?:^|; )${SESSION_COOKIE}=([^;]+)`));
     await destroySession(match?.[1]);
@@ -52,6 +82,11 @@ export async function POST(request: Request) {
     res.headers.append("set-cookie", sessionCookie(request, "", 0));
     return res;
   }
+
+  const body = decryptBody(raw);
+  if (!body) return json({ error: "encryption_required" }, 400);
+  const action = readString(body.action) || actionHint;
+
   if (action === "email") {
     const auth = await requireUser(request);
     if ("error" in auth) return auth.error;
@@ -104,11 +139,16 @@ export async function POST(request: Request) {
       await deleteLoginChallenge(challenge);
       return json({ error: "credentials" }, 401);
     }
+    if (await isUserLocked(record.id)) {
+      noteFailure(attemptKey);
+      return json({ error: "locked" }, 403);
+    }
     if (!(await consumeSecondFactor(record.id, code))) {
       noteFailure(attemptKey);
       return json({ error: "totp" }, 401);
     }
     clearFailures(attemptKey);
+    await clearLoginFailures(record.id);
     await deleteLoginChallenge(challenge);
     await ensureRoot(record.id);
     return issue(request, record.id, record.username, record.role, record.email, record.totpEnabled);
@@ -142,8 +182,17 @@ export async function POST(request: Request) {
   const attemptKey = `${clientAddress(request)}:login:${username.toLowerCase()}`;
   if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
   const row = await findUserByLogin(username);
-  if (!row || !(await verifyPassword(password, row.passwordHash))) {
+  if (!row) {
     noteFailure(attemptKey);
+    return json({ error: "credentials" }, 401);
+  }
+  if (await isUserLocked(row.id)) {
+    noteFailure(attemptKey);
+    return json({ error: "locked" }, 403);
+  }
+  if (!(await verifyPassword(password, row.passwordHash))) {
+    noteFailure(attemptKey);
+    await noteLoginFailure(row.id);
     return json({ error: "credentials" }, 401);
   }
   if (row.disabled) {
@@ -151,6 +200,7 @@ export async function POST(request: Request) {
     return json({ error: "disabled" }, 403);
   }
   clearFailures(attemptKey);
+  await clearLoginFailures(row.id);
   if (row.totpEnabled) {
     const challenge = await createLoginChallenge(row.id, "web", null);
     return json({ totpRequired: true, challenge });
@@ -167,7 +217,7 @@ async function issue(
   email: string | null,
   totpEnabled: boolean,
 ) {
-  const session = await createSession(id);
+  const session = await createSession(id, sessionMeta(request));
   const res = json({ user: { id, username, role, email, totpEnabled } });
   res.headers.append("set-cookie", sessionCookie(request, session.token, 30 * 24 * 60 * 60));
   return res;

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { json, refuseCrossSite } from "@/lib/http";
 import { ensureRoot } from "@/lib/nodes";
 import { passwordLengthOk, verifyPassword } from "@/lib/password";
@@ -8,7 +9,7 @@ import { newToken, currentUser } from "@/lib/session";
 import { sha256Hex } from "@/lib/crypto";
 import { insertDevice, updateDeviceCursor } from "@/lib/devices";
 import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
-import { findUserById, findUserByLogin } from "@/lib/users";
+import { clearLoginFailures, findUserById, findUserByLogin, isUserLocked, noteLoginFailure } from "@/lib/users";
 import { listProtectedFolders, listSkippedFolders, listSyncNodes, visibleSyncChanges } from "@/lib/sync";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
 
@@ -16,44 +17,65 @@ export async function POST(request: Request) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
   await migrate();
-  const body = await readJsonObject(request);
-  if (!body) return json({ error: "invalid" }, 400);
+  const raw = await readJsonObject(request);
+  if (!raw) return json({ error: "invalid" }, 400);
+  let body: Record<string, unknown>;
+  try {
+    body = readEncryptedAuthBody(raw);
+  } catch {
+    return json({ error: "encryption_required" }, 400);
+  }
   const username = readString(body.username)?.trim() ?? "";
   const password = readString(body.password) ?? "";
   const name = readString(body.name);
   const challenge = readString(body.challenge)?.trim() ?? "";
   const totp = readString(body.totp) ?? "";
+  const ip = clientAddress(request);
   if (challenge) {
     const pending = await readLoginChallenge(challenge, "sync");
     if (!pending) return json({ error: "invalid" }, 400);
-    const attemptKey = `${clientAddress(request)}:totp:${pending.userId}`;
+    const attemptKey = `${ip}:totp:${pending.userId}`;
     if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
     const user = await findUserById(pending.userId);
     if (!user || user.disabled || !user.totpEnabled) {
       await deleteLoginChallenge(challenge);
       return json({ error: "credentials" }, 401);
     }
+    if (await isUserLocked(user.id)) {
+      noteFailure(attemptKey);
+      return json({ error: "locked" }, 403);
+    }
     if (!(await consumeSecondFactor(user.id, totp))) {
       noteFailure(attemptKey);
       return json({ error: "totp" }, 401);
     }
     clearFailures(attemptKey);
+    await clearLoginFailures(user.id);
     await deleteLoginChallenge(challenge);
     await ensureRoot(user.id);
     const token = newToken();
     const id = randomUUID();
-    await insertDevice(id, user.id, (pending.deviceName || name || "computador").slice(0, 120), sha256Hex(token));
+    await insertDevice(id, user.id, (pending.deviceName || name || "computador").slice(0, 120), sha256Hex(token), { ip });
     return json({ token, deviceId: id });
   }
-  const attemptKey = `${clientAddress(request)}:sync:${username}`;
+  const attemptKey = `${ip}:sync:${username}`;
   if (tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
   if (!passwordLengthOk(password)) {
     noteFailure(attemptKey);
     return json({ error: "credentials" }, 401);
   }
   const user = await findUserByLogin(username);
-  if (!user || !(await verifyPassword(password, user.passwordHash))) {
+  if (!user) {
     noteFailure(attemptKey);
+    return json({ error: "credentials" }, 401);
+  }
+  if (await isUserLocked(user.id)) {
+    noteFailure(attemptKey);
+    return json({ error: "locked" }, 403);
+  }
+  if (!(await verifyPassword(password, user.passwordHash))) {
+    noteFailure(attemptKey);
+    await noteLoginFailure(user.id);
     return json({ error: "credentials" }, 401);
   }
   if (user.disabled) {
@@ -61,6 +83,7 @@ export async function POST(request: Request) {
     return json({ error: "disabled" }, 403);
   }
   clearFailures(attemptKey);
+  await clearLoginFailures(user.id);
   if (user.totpEnabled) {
     const next = await createLoginChallenge(user.id, "sync", (name || "computador").slice(0, 120));
     return json({ error: "totp_required", challenge: next }, 401);
@@ -68,7 +91,7 @@ export async function POST(request: Request) {
   await ensureRoot(user.id);
   const token = newToken();
   const id = randomUUID();
-  await insertDevice(id, user.id, (name || "computador").slice(0, 120), sha256Hex(token));
+  await insertDevice(id, user.id, (name || "computador").slice(0, 120), sha256Hex(token), { ip });
   return json({ token, deviceId: id });
 }
 

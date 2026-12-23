@@ -1,3 +1,4 @@
+import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
 import { corsJson, corsOptions } from "@/lib/cors";
 import { clientSecretOk, exchangeAuthCode, refreshAccessToken } from "@/lib/oauth";
 
@@ -34,9 +35,13 @@ export async function POST(request: Request) {
   }
   const grant = body.get("grant_type") ?? "";
   const client = clientCredentials(request, body);
+  const attemptKey = `${clientAddress(request)}:oauth-token:${client.id || "unknown"}`;
+  if (tooManyAttempts(attemptKey, 30)) return corsJson({ error: "temporarily_unavailable" }, 429);
   if (!client.id || !(await clientSecretOk(client.id, client.secret))) {
+    noteFailure(attemptKey);
     return corsJson({ error: "invalid_client" }, 401);
   }
+  clearFailures(attemptKey);
   if (grant === "authorization_code") {
     const code = body.get("code") ?? "";
     const redirectUri = body.get("redirect_uri") ?? "";

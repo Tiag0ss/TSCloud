@@ -54,7 +54,10 @@ export async function editorConfig(node: NodeRow, username: string, editable: bo
       mode: editable ? "edit" : "view",
     },
   };
-  const token = await new SignJWT(config).setProtectedHeader({ alg: "HS256" }).sign(await secretBytes());
+  const token = await new SignJWT(config)
+    .setProtectedHeader({ alg: "HS256" })
+    .setExpirationTime("4h")
+    .sign(await secretBytes());
   return { config: { ...config, token }, api: `${runtime.url}/web-apps/apps/api/documents/api.js` };
 }
 

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
 type Setup = { secret: string; qrSvg: string | null };
@@ -74,11 +75,14 @@ export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onC
                 event.preventDefault();
                 setBusy(true);
                 setStatus("");
-                const res = await fetch("/api/auth/totp", {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: JSON.stringify({ action: "enable", code }),
-                });
+                let res: Response;
+                try {
+                  res = await postEncryptedAuth("/api/auth/totp", { action: "enable", code });
+                } catch {
+                  setBusy(false);
+                  setStatus(t("secureLoginRequired"));
+                  return;
+                }
                 const data = await res.json();
                 setBusy(false);
                 if (!res.ok) {
@@ -110,11 +114,14 @@ export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onC
                 event.preventDefault();
                 setBusy(true);
                 setStatus("");
-                const res = await fetch("/api/auth/totp", {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: JSON.stringify({ action: "setup", currentPassword: password }),
-                });
+                let res: Response;
+                try {
+                  res = await postEncryptedAuth("/api/auth/totp", { action: "setup", currentPassword: password });
+                } catch {
+                  setBusy(false);
+                  setStatus(t("secureLoginRequired"));
+                  return;
+                }
                 const data = await res.json();
                 setBusy(false);
                 if (!res.ok) {
@@ -148,11 +155,14 @@ export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onC
               event.preventDefault();
               setBusy(true);
               setStatus("");
-              const res = await fetch("/api/auth/totp", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ action: "disable", currentPassword: password, code }),
-              });
+              let res: Response;
+              try {
+                res = await postEncryptedAuth("/api/auth/totp", { action: "disable", currentPassword: password, code });
+              } catch {
+                setBusy(false);
+                setStatus(t("secureLoginRequired"));
+                return;
+              }
               const data = await res.json();
               setBusy(false);
               if (!res.ok) {

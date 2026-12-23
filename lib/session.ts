@@ -8,17 +8,30 @@ import { migrate } from "./schema";
 
 export type AuthUser = { id: string; username: string; sessionId: string; role: "user" | "admin" };
 
+export type SessionRow = {
+  id: string;
+  createdAt: string | null;
+  expiresAt: string;
+  userAgent: string | null;
+  ip: string | null;
+  current: boolean;
+};
+
 export function newToken() {
   return randomBytes(32).toString("hex");
 }
 
-export async function createSession(userId: string) {
+export async function createSession(
+  userId: string,
+  meta?: { userAgent?: string | null; ip?: string | null },
+) {
   await migrate();
   const id = randomUUID();
   const token = newToken();
   await execute(
-    "INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY))",
-    [id, userId, sha256Hex(token)],
+    `INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at, user_agent, ip)
+     VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY), NOW(), ?, ?)`,
+    [id, userId, sha256Hex(token), (meta?.userAgent || "").slice(0, 255) || null, (meta?.ip || "").slice(0, 64) || null],
   );
   return { id, token };
 }
@@ -67,6 +80,7 @@ export async function deviceFromToken(token: string): Promise<AuthUser | null> {
   );
   const row = rows[0];
   if (!row) return null;
+  await execute("UPDATE devices SET last_seen_at = NOW() WHERE id = ?", [row.session_id]);
   return {
     id: row.id as string,
     username: row.username as string,
@@ -80,4 +94,30 @@ export async function destroySession(token: string | undefined) {
   const user = await userFromToken(token);
   if (user) await execute("DELETE FROM folder_unlocks WHERE session_id = ?", [user.sessionId]);
   await execute("DELETE FROM sessions WHERE token_hash = ?", [sha256Hex(token)]);
+}
+
+export async function listUserSessions(userId: string, currentSessionId?: string): Promise<SessionRow[]> {
+  await migrate();
+  const rows = await query<RowDataPacket[]>(
+    `SELECT id, created_at, expires_at, user_agent, ip
+     FROM sessions
+     WHERE user_id = ? AND expires_at > NOW()
+     ORDER BY created_at DESC`,
+    [userId],
+  );
+  return rows.map((row) => ({
+    id: row.id as string,
+    createdAt: row.created_at ? new Date(row.created_at as string | Date).toISOString() : null,
+    expiresAt: new Date(row.expires_at as string | Date).toISOString(),
+    userAgent: typeof row.user_agent === "string" ? row.user_agent : null,
+    ip: typeof row.ip === "string" ? row.ip : null,
+    current: Boolean(currentSessionId && row.id === currentSessionId),
+  }));
+}
+
+export async function revokeUserSession(userId: string, sessionId: string) {
+  await migrate();
+  await execute("DELETE FROM folder_unlocks WHERE session_id = ?", [sessionId]);
+  const result = await execute("DELETE FROM sessions WHERE id = ? AND user_id = ?", [sessionId, userId]);
+  return result.affectedRows > 0;
 }

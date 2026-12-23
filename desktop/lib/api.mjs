@@ -1,11 +1,14 @@
+import { encryptAuthPayload } from "./authCrypto.mjs";
+
 export async function login(server, username, password, name, extra = {}) {
   const body = extra.challenge
     ? { challenge: extra.challenge, totp: extra.totp, name }
     : { username, password, name };
+  const encryptedPayload = await encryptAuthPayload(server, body);
   const res = await fetch(`${server}/api/sync`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ encryptedPayload }),
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data.error === "totp_required" && typeof data.challenge === "string") {
@@ -14,7 +17,9 @@ export async function login(server, username, password, name, extra = {}) {
     throw error;
   }
   if (res.status === 401 && data.error === "totp") throw new Error("bad_totp");
+  if (res.status === 403 && data.error === "locked") throw new Error("locked");
   if (res.status === 429) throw new Error("too_many");
+  if (res.status === 400 && data.error === "encryption_required") throw new Error("encryption");
   if (!res.ok) throw new Error("login");
   return data;
 }

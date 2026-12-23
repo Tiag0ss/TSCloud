@@ -177,6 +177,14 @@ async function runMigrate() {
   await addColumn("users", "totp_secret_enc", "totp_secret_enc TEXT NULL");
   await addColumn("users", "totp_pending_enc", "totp_pending_enc TEXT NULL");
   await addColumn("users", "totp_last_step", "totp_last_step BIGINT NULL");
+  await addColumn("users", "failed_logins", "failed_logins INT NOT NULL DEFAULT 0");
+  await addColumn("users", "locked_until", "locked_until DATETIME NULL");
+  await addColumn("sessions", "created_at", "created_at DATETIME NULL");
+  await addColumn("sessions", "user_agent", "user_agent VARCHAR(255) NULL");
+  await addColumn("sessions", "ip", "ip VARCHAR(64) NULL");
+  await addColumn("devices", "last_seen_at", "last_seen_at DATETIME NULL");
+  await addColumn("devices", "ip", "ip VARCHAR(64) NULL");
+  await execute("UPDATE sessions SET created_at = COALESCE(created_at, DATE_SUB(expires_at, INTERVAL 30 DAY)) WHERE created_at IS NULL");
   await execute(`
     CREATE TABLE IF NOT EXISTS totp_recovery (
       id CHAR(36) PRIMARY KEY,
