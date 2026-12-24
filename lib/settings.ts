@@ -11,6 +11,7 @@ export const DEFAULT_SHARE_LINK_DAYS = 0;
 export const MIN_SHARE_LINK_DAYS = 0;
 export const MAX_SHARE_LINK_DAYS = 3650;
 export const ALLOW_REGISTRATION_KEY = "allow_registration";
+export const REQUIRE_USER_TOTP_KEY = "require_user_totp";
 
 export function isHistoryContentDays(value: number) {
   return Number.isInteger(value) && value >= MIN_HISTORY_CONTENT_DAYS && value <= MAX_HISTORY_CONTENT_DAYS;
@@ -72,5 +73,20 @@ export async function setAllowRegistration(enabled: boolean) {
     `INSERT INTO app_settings (name, value) VALUES (?, ?)
      ON DUPLICATE KEY UPDATE value = VALUES(value)`,
     [ALLOW_REGISTRATION_KEY, enabled ? "1" : "0"],
+  );
+}
+
+export async function requireUserTotp() {
+  await migrate();
+  const rows = await query<RowDataPacket[]>("SELECT value FROM app_settings WHERE name = ?", [REQUIRE_USER_TOTP_KEY]);
+  return rows[0]?.value === "1";
+}
+
+export async function setRequireUserTotp(enabled: boolean) {
+  await migrate();
+  await execute(
+    `INSERT INTO app_settings (name, value) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE value = VALUES(value)`,
+    [REQUIRE_USER_TOTP_KEY, enabled ? "1" : "0"],
   );
 }

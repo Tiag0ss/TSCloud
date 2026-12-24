@@ -46,3 +46,27 @@ html.dark[data-theme-palette="forest"] {
   --secondary: #1a2e24; --secondary-foreground: #ecfdf5; --muted: #1a2e24; --muted-foreground: #86efac;
   --accent: #1a2e24; --accent-foreground: #ecfdf5; --destructive: #f87171; --border: #2d4a3e; --input: #2d4a3e; --ring: #34d399;
 }
+html.light[data-theme-palette="ledger"] {
+  --background: #f5f6f7; --foreground: #131e29; --card: #ffffff; --card-foreground: #131e29;
+  --popover: #ffffff; --popover-foreground: #131e29; --primary: #0070f2; --primary-foreground: #ffffff;
+  --secondary: #e5e8eb; --secondary-foreground: #131e29; --muted: #e5e8eb; --muted-foreground: #556b82;
+  --accent: #e8f1fb; --accent-foreground: #0064d9; --destructive: #aa0808; --border: #d5dadd; --input: #d5dadd; --ring: #0070f2;
+}
+html.dark[data-theme-palette="ledger"] {
+  --background: #12171c; --foreground: #f5f6f7; --card: #1d232a; --card-foreground: #f5f6f7;
+  --popover: #1d232a; --popover-foreground: #f5f6f7; --primary: #0070f2; --primary-foreground: #ffffff;
+  --secondary: #2c3844; --secondary-foreground: #f5f6f7; --muted: #2c3844; --muted-foreground: #8396a8;
+  --accent: #2c3844; --accent-foreground: #4db1ff; --destructive: #ff5c77; --border: #3a4a59; --input: #3a4a59; --ring: #4db1ff;
+}
+html.light[data-theme-palette="ember"] {
+  --background: #faf6f1; --foreground: #2a1c14; --card: #fffdfb; --card-foreground: #2a1c14;
+  --popover: #fffdfb; --popover-foreground: #2a1c14; --primary: #c2410c; --primary-foreground: #fff7ed;
+  --secondary: #efe4d8; --secondary-foreground: #2a1c14; --muted: #efe4d8; --muted-foreground: #7a5c4a;
+  --accent: #fde8d0; --accent-foreground: #9a3412; --destructive: #b91c1c; --border: #e6d5c3; --input: #e6d5c3; --ring: #c2410c;
+}
+html.dark[data-theme-palette="ember"] {
+  --background: #1a120e; --foreground: #f8efe6; --card: #241910; --card-foreground: #f8efe6;
+  --popover: #241910; --popover-foreground: #f8efe6; --primary: #fb923c; --primary-foreground: #1a120e;
+  --secondary: #322218; --secondary-foreground: #f8efe6; --muted: #322218; --muted-foreground: #c4a48e;
+  --accent: #322218; --accent-foreground: #fdba74; --destructive: #f87171; --border: #4a3224; --input: #4a3224; --ring: #fb923c;
+}

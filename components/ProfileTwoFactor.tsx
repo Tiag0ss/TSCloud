@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RecoveryCodesPanel } from "@/components/RecoveryCodesPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -10,10 +11,21 @@ import { useI18n } from "@/lib/i18n/provider";
 
 type Setup = { secret: string; qrSvg: string | null };
 
-export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onChanged: (enabled: boolean) => void }) {
+export function ProfileTwoFactor({
+  enabled,
+  onChanged,
+  required = false,
+  lockDisable = false,
+}: {
+  enabled: boolean;
+  onChanged: (enabled: boolean) => void;
+  required?: boolean;
+  lockDisable?: boolean;
+}) {
   const { t } = useI18n();
   const [setupOpen, setSetupOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -31,43 +43,43 @@ export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onC
     setCopied(false);
   }
 
+  function closeUnlessRecovery(open: boolean, setOpen: (open: boolean) => void) {
+    if (!open && recovery) return;
+    setOpen(open);
+    if (!open) resetDialog();
+  }
+
   return (
     <section className="rounded-2xl border bg-card p-5">
       <h2 className="font-medium">{t("twoFactor")}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{t("twoFactorLead")}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{required ? t("totpSetupRequiredLead") : t("twoFactorLead")}</p>
       <p className="mt-3 text-sm">{enabled ? t("twoFactorOn") : t("twoFactorOff")}</p>
-      <div className="mt-4 flex justify-end">
+      {enabled && lockDisable ? <p className="mt-2 text-sm text-muted-foreground">{t("totpRequiredPolicy")}</p> : null}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
         {enabled ? (
-          <Button variant="outline" onClick={() => { resetDialog(); setDisableOpen(true); }}>{t("disableTwoFactor")}</Button>
+          <>
+            <Button variant="outline" onClick={() => { resetDialog(); setRecoveryOpen(true); }}>{t("regenerateRecoveryCodes")}</Button>
+            {lockDisable ? null : (
+              <Button variant="outline" onClick={() => { resetDialog(); setDisableOpen(true); }}>{t("disableTwoFactor")}</Button>
+            )}
+          </>
         ) : (
           <Button onClick={() => { resetDialog(); setSetupOpen(true); }}>{t("enableTwoFactor")}</Button>
         )}
       </div>
-      <Dialog open={setupOpen} onOpenChange={(open) => { setSetupOpen(open); if (!open) resetDialog(); }}>
-        <DialogContent>
+      <Dialog open={setupOpen} onOpenChange={(open) => closeUnlessRecovery(open, setSetupOpen)}>
+        <DialogContent showCloseButton={!recovery}>
           <DialogHeader>
             <DialogTitle>{recovery ? t("recoveryCodes") : t("twoFactor")}</DialogTitle>
             <DialogDescription>{recovery ? t("recoveryCodesLead") : setup ? t("twoFactorScan") : t("twoFactorLead")}</DialogDescription>
           </DialogHeader>
           {recovery ? (
-            <div className="flex flex-col gap-3">
-              <ul className="grid grid-cols-2 gap-2 font-mono text-sm">
-                {recovery.map((item) => <li key={item}>{item}</li>)}
-              </ul>
-              <div className="flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(recovery.join("\n"));
-                    setCopied(true);
-                  }}
-                >
-                  {copied ? t("codesCopied") : t("copyCodes")}
-                </Button>
-                <Button type="button" onClick={() => { setSetupOpen(false); onChanged(true); }}>{t("save")}</Button>
-              </div>
-            </div>
+            <RecoveryCodesPanel
+              codes={recovery}
+              copied={copied}
+              onCopied={() => setCopied(true)}
+              onDone={() => { setSetupOpen(false); resetDialog(); onChanged(true); }}
+            />
           ) : setup ? (
             <form
               className="flex flex-col gap-3"
@@ -143,6 +155,58 @@ export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onC
           )}
         </DialogContent>
       </Dialog>
+      <Dialog open={recoveryOpen} onOpenChange={(open) => closeUnlessRecovery(open, setRecoveryOpen)}>
+        <DialogContent showCloseButton={!recovery}>
+          <DialogHeader>
+            <DialogTitle>{t("recoveryCodes")}</DialogTitle>
+            <DialogDescription>{recovery ? t("recoveryCodesLead") : t("regenerateRecoveryCodesLead")}</DialogDescription>
+          </DialogHeader>
+          {recovery ? (
+            <RecoveryCodesPanel
+              codes={recovery}
+              copied={copied}
+              onCopied={() => setCopied(true)}
+              onDone={() => { setRecoveryOpen(false); resetDialog(); }}
+            />
+          ) : (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setBusy(true);
+                setStatus("");
+                let res: Response;
+                try {
+                  res = await postEncryptedAuth("/api/auth/totp", { action: "recovery", currentPassword: password, code });
+                } catch {
+                  setBusy(false);
+                  setStatus(t("secureLoginRequired"));
+                  return;
+                }
+                const data = await res.json();
+                setBusy(false);
+                if (!res.ok) {
+                  setStatus(res.status === 429 ? t("tooMany") : data.error === "credentials" ? t("wrongPassword") : data.error === "totp" ? t("wrongTotp") : t("error"));
+                  return;
+                }
+                setRecovery(Array.isArray(data.recoveryCodes) ? data.recoveryCodes : []);
+                setPassword("");
+                setCode("");
+              }}
+            >
+              <Label htmlFor="totp-recovery-password">{t("currentPassword")}</Label>
+              <Input id="totp-recovery-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              <Label htmlFor="totp-recovery-code">{t("twoFactorCode")}</Label>
+              <Input id="totp-recovery-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" />
+              {status ? <p className="text-sm text-destructive">{status}</p> : null}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => { setRecoveryOpen(false); resetDialog(); }}>{t("cancel")}</Button>
+                <Button type="submit" disabled={busy || !password || !code.trim()}>{busy ? t("saving") : t("regenerateRecoveryCodes")}</Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={disableOpen} onOpenChange={(open) => { setDisableOpen(open); if (!open) resetDialog(); }}>
         <DialogContent>
           <DialogHeader>
@@ -166,7 +230,7 @@ export function ProfileTwoFactor({ enabled, onChanged }: { enabled: boolean; onC
               const data = await res.json();
               setBusy(false);
               if (!res.ok) {
-                setStatus(res.status === 429 ? t("tooMany") : data.error === "credentials" ? t("wrongPassword") : data.error === "totp" ? t("wrongTotp") : t("error"));
+                setStatus(res.status === 429 ? t("tooMany") : data.error === "totp_required_policy" ? t("totpRequiredPolicy") : data.error === "credentials" ? t("wrongPassword") : data.error === "totp" ? t("wrongTotp") : t("error"));
                 return;
               }
               setDisableOpen(false);

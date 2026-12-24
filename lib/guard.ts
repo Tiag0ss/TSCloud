@@ -4,11 +4,15 @@ import { isGrantRoot, resolveAccess, type NodeAccess } from "./grants";
 import { ancestorLocked, getNode, type NodeRow } from "./nodes";
 import { hasScope, userFromAccessToken, type OauthScope } from "./oauth";
 import { currentUser, type AuthUser } from "./session";
+import { allowsPendingTotp, totpSetupRequired } from "./totpPolicy";
 import { findUserById } from "./users";
 
 export async function requireUser(request: Request) {
   const user = await currentUser(request);
   if (!user) return { error: json({ error: "unauthorized" }, 401) };
+  if (!allowsPendingTotp(request) && (await totpSetupRequired(user.id))) {
+    return { error: json({ error: "totp_setup_required" }, 403) };
+  }
   return { user };
 }
 
@@ -18,6 +22,7 @@ export async function requireOauth(request: Request, scope: OauthScope) {
   const user = await userFromAccessToken(token);
   if (!user) return { error: await corsJson(request, { error: "unauthorized" }, 401) };
   if (!hasScope(user.scope, scope)) return { error: await corsJson(request, { error: "forbidden" }, 403) };
+  if (await totpSetupRequired(user.id)) return { error: await corsJson(request, { error: "totp_setup_required" }, 403) };
   return { user };
 }
 

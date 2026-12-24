@@ -23,10 +23,30 @@
 </p>
 
 <p align="center">
-  Encrypted at rest · MySQL catalogue · ONLYOFFICE · Desktop sync · OAuth2 API
+  Encrypted at rest · Protected folders · MySQL catalogue · ONLYOFFICE · Desktop sync · OAuth2 API
 </p>
 
 ---
+
+## Contents
+
+- [Quick start](#quick-start)
+- [Gallery](#gallery)
+- [Features](#features)
+- [Drive](#drive)
+- [Protected folders](#protected-folders)
+- [Sharing](#sharing)
+- [Accounts and administration](#accounts-and-administration)
+- [Profile](#profile)
+- [Desktop sync](#desktop-sync)
+- [API](#api)
+- [Run without Docker](#run-without-docker)
+- [HTTPS](#https)
+- [Development](#development)
+- [Release](#release)
+- [Security](#security)
+- [Backup](#backup)
+- [Limits of this version](#limits-of-this-version)
 
 ## Quick start
 
@@ -40,6 +60,10 @@ docker compose up --build
 `prepare-env.mjs` writes a `.env` file with generated database and ONLYOFFICE secrets. Do not share or commit that file. If `.env` already exists, the script leaves it unchanged.
 
 Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and create the first account. That account becomes the administrator.
+
+Administrators must turn on two-factor authentication after the first sign-in. Save the recovery codes when they appear: they are shown only once, and they are required if the authenticator is lost. Until two-factor authentication is on, the drive stays closed.
+
+Self-registration is closed after that first account. An administrator creates further accounts, or enables registration under **Administration → Settings → Access**.
 
 The stack starts three services:
 
@@ -59,7 +83,7 @@ Health is exposed at [http://127.0.0.1:43127/health](http://127.0.0.1:43127/heal
   <tr>
     <td width="50%">
       <img src="./docs/readme/readme-login.png" alt="Sign in" />
-      <p align="center"><strong>Sign in</strong><br />Username or email, four languages</p>
+      <p align="center"><strong>Sign in</strong><br />Username or email. Create account appears when registration is open.</p>
     </td>
     <td width="50%">
       <img src="./docs/readme/readme-shared.png" alt="Shared with me" />
@@ -82,22 +106,32 @@ Health is exposed at [http://127.0.0.1:43127/health](http://127.0.0.1:43127/heal
 
 | | |
 | --- | --- |
-| **Drive** | Folder tree, search, favourites, sorting, folder colours and icons, drag and drop |
+| **Drive** | Folder tree, search, favourites, sorting, folder colours and icons, drag and drop, activity log, file history |
 | **Files** | Preview, thumbnails, text editing, Office editing with ONLYOFFICE, zip download |
-| **Access** | Account shares, public links, password-protected folders, recycle bin, quotas |
-| **Accounts** | Username or email sign-in, password recovery by SMTP, administration area |
-| **Clients** | Windows and Linux sync, virtual drive, several accounts at once |
-| **API** | OAuth2 with PKCE, Swagger at `/docs`, file list, download, and upload |
+| **Protected folders** | Client-side encryption of file content and names, unlock that expires after inactivity, no sharing |
+| **Access** | Account shares, public links with optional password and expiry, recycle bin, quotas |
+| **Accounts** | Username or email sign-in, optional or required two-factor authentication, password recovery by SMTP |
+| **Administration** | Accounts, quotas, SMTP, history retention, public-link defaults, registration, two-factor policy, ONLYOFFICE |
+| **Clients** | Windows and Linux sync, virtual drive, several accounts at once, sync of protected folders after unlock |
+| **API** | OAuth2 with PKCE, Swagger at `/docs`, file list, download, and upload of ordinary files |
 | **i18n** | Portuguese, English, Spanish, and French |
-| **Theme** | `system` / `light` / `dark`, palettes `synapse` · `catppuccin` · `ocean` · `forest` |
+| **Theme** | `system` / `light` / `dark`, palettes `synapse` · `catppuccin` · `ocean` · `forest` · `ledger` · `ember` |
 
 ## Drive
 
-MySQL holds the catalogue. File bytes live in a local folder and are encrypted with AES-256-GCM. File and folder names are encrypted in MySQL as well. The master key stays outside the data folder and outside the database.
+MySQL holds the catalogue. Ordinary file bytes live in a local folder and are encrypted with AES-256-GCM. File and folder names are encrypted in MySQL as well. The master key stays outside the data folder and outside the database.
 
-Password-protected folders lock again after you leave them or after five minutes of inactivity. History keeps earlier versions; administration sets how long history content is kept. After that, the details remain and the file bytes are removed.
+History keeps earlier versions. Administration sets how long history content is kept. After that, the details remain and the file bytes are removed.
 
-The first account created on a new install becomes the administrator. After that, an administrator creates further accounts, sets quotas, SMTP, history retention, and the default public-link expiry.
+Each upload is limited to 100 MiB.
+
+## Protected folders
+
+A password-protected folder is encrypted in the browser or the desktop client. The key is derived from the folder password and is never stored on the server. File content and the names inside the folder use that key. The server keeps only a salt, a verifier, and a check blob. The master key alone cannot decrypt those files or those names. The folder’s own name stays visible outside the folder.
+
+The folder locks again after you leave it or after five minutes of inactivity. While it is locked, the names and contents inside stay hidden. Protected folders, and anything inside them or that contains them, cannot be shared. Office files inside a protected folder cannot be opened in ONLYOFFICE; download them instead. Files inside a protected folder are downloaded one by one, not as a zip. Files cannot be moved across the protected-folder boundary.
+
+Change the folder password, or remove protection, only while you still know the current password. If the password is forgotten, the files cannot be recovered, including by an administrator. Administration can list which accounts have protected folders; it cannot open or reset them.
 
 ## Sharing
 
@@ -105,9 +139,37 @@ The first account created on a new install becomes the administrator. After that
   <img src="./docs/readme/readme-share.png" alt="TSCloud share dialog" width="100%" />
 </p>
 
-Share a file or folder with another account on the same server, with read or edit access. Public links can be read-only or editable, and may require a password or an expiry date.
+Share an ordinary file or folder with another account on the same server, with read or edit access. Public links can be read-only or editable, and may require a password or an expiry date. Administration sets the default public-link lifetime.
 
 Shared items appear under **Shared with me**. The listing shows the owner.
+
+Protected folders cannot be shared, by link or with another account.
+
+## Accounts and administration
+
+The first account on a new install is the administrator. After that, registration stays closed until an administrator turns it on.
+
+**Administration** has three areas:
+
+| Area | Purpose |
+| --- | --- |
+| **Overview** | Accounts, storage, sessions, devices, shares, and recent activity |
+| **Users** | Create accounts, set quotas, reset passwords, disable accounts, reset two-factor authentication, list protected folders |
+| **Settings** | History retention, SMTP, public-link defaults, ONLYOFFICE, and access |
+
+**Settings → Access** controls self-registration and whether ordinary users must turn on two-factor authentication. Administrators always need two-factor authentication. When the user policy is on, other accounts must turn it on after signing in and cannot use the drive until they do. An administrator can reset another account’s two-factor authentication; that account then has to set it up again.
+
+Password recovery by email works when SMTP is configured and the account has an email address. Failed sign-in attempts and new sync devices can send an email alert to that address. Ten failed sign-ins lock the account for 15 minutes.
+
+ONLYOFFICE can also be configured in **Administration → Settings → ONLYOFFICE** (public URL, internal URL, app callback URL, and JWT secret). Values saved there override the environment.
+
+## Profile
+
+**My profile** has an account tab and a security tab. Security is split into **Password**, **Two-factor**, and **Sessions**.
+
+On **Two-factor**, an account can turn authentication on, copy or regenerate recovery codes, and turn it off when policy allows it. Regenerating codes asks for the account password and a current authenticator or recovery code. Administrators cannot turn two-factor authentication off.
+
+On **Sessions**, the account can revoke browser sessions and sync-device tokens. Browser sessions last at most 30 days and end after 1 hour without activity. Sync-device tokens expire 90 days after they are issued.
 
 ## Desktop sync
 
@@ -119,7 +181,9 @@ The desktop client ships as a Linux AppImage and a Windows installer. Signed-in 
 
 Each account can use its own local folder. The default mode mounts a virtual drive, similar to SeaDrive: files appear in the file manager and are downloaded when opened. A plain synced folder is also available. The client can keep several accounts at once.
 
-Password-protected folders stay out of sync until that account grants access. The password can be remembered so the folder always syncs, or used only for the current session. Temporary access ends when the app restarts, and the tray can revoke it sooner.
+Password-protected folders sync after that account grants access. The password can be remembered so the folder always syncs, or used only for the current session. Temporary access ends when the app restarts, and the tray can revoke it sooner. The client derives the same folder key as the browser, so sealed names and file content stay encrypted until that unlock.
+
+If two-factor authentication is required and not yet set up, the client cannot sign in until the account finishes that step in the browser.
 
 On the computer, synced files are stored in plaintext.
 
@@ -161,15 +225,20 @@ npm start
 
 Interactive documentation is at [http://127.0.0.1:43127/docs](http://127.0.0.1:43127/docs). Create an OAuth2 client from **Developers** in the account menu, at [http://127.0.0.1:43127/developers](http://127.0.0.1:43127/developers).
 
-The public file API lives under `/api/v1` and expects a Bearer access token. Scopes are `files.read` and `files.write`. It can list, download, and upload files for the authorised account.
+The public file API lives under `/api/v1` and expects a Bearer access token. Scopes are `files.read` and `files.write`. It can list, download, and upload ordinary files for the authorised account. Files inside a protected folder are encrypted on the client, so the public API cannot decrypt them and returns `vault_required`.
+
+CORS for the OAuth and public API does not use `*`. It reflects the request origin only when that origin is this host or a registered OAuth redirect origin.
 
 | Path | Purpose |
 | --- | --- |
 | `POST /api/oauth/token` | Exchange an authorization code or refresh token |
 | `GET /api/v1/me` | Current account |
 | `GET /api/v1/nodes` | List a folder |
+| `GET /api/v1/nodes/{id}` | Read node metadata |
 | `GET /api/v1/files/{id}` | Download a file |
 | `POST /api/v1/files` | Upload a file |
+
+If two-factor authentication is required and not yet set up, API calls for that account are refused until setup is finished.
 
 ## Run without Docker
 
@@ -214,9 +283,9 @@ Next.js reads `.env`. Useful variables:
 
 If you change `APP_PORT`, also update `APP_INTERNAL_URL` so ONLYOFFICE can call back (for example `http://app:5000` in Docker, or `http://127.0.0.1:5000` on the host).
 
-ONLYOFFICE can also be configured in **Administration → Settings → ONLYOFFICE** (public URL, internal URL, app callback URL, and JWT secret). Values saved there override the environment.
-
 If ONLYOFFICE runs in Docker and the app runs on the host, set `APP_INTERNAL_URL=http://host.docker.internal:43127`.
+
+## HTTPS
 
 HTTPS can terminate in two ways:
 
@@ -250,15 +319,15 @@ Details are in [`docs/whats-new/README.md`](docs/whats-new/README.md).
 
 ## Security
 
-Encryption applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt ordinary files. Anyone missing the master key cannot recover them.
+Encryption of ordinary files applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt ordinary files. Anyone missing the master key cannot recover them.
 
-A password-protected folder adds a second layer. The browser or desktop client encrypts those files and the names inside the folder with a key derived from the folder password. The server stores only a verifier, never the password or the folder key. The master key alone cannot decrypt a protected folder or the names inside it. Without the folder password the files cannot be recovered, including by an administrator. Protected folders cannot be shared.
+Protected folders add a second layer that depends on the folder password. Without that password, those files and the names inside the folder cannot be recovered. A backup of the server does not include forgotten folder passwords.
 
-Browser sessions last at most 30 days and end after 1 hour without activity. Sync device tokens expire 90 days after they are issued and can be revoked from the profile. Public API CORS only reflects this origin or a registered OAuth redirect origin.
+Keep `.env`, `data/`, `keys/`, and `certs/` out of git and out of image builds. Do not publish those files.
 
-Keep `.env`, `data/`, and `keys/` out of git and out of image builds. Do not publish those files.
+While an Office document is open, ONLYOFFICE keeps a temporary working copy. On save, TSCloud encrypts the file again. Office editing is unavailable inside protected folders.
 
-While an Office document is open, ONLYOFFICE keeps a temporary working copy. On save, TSCloud encrypts the file again.
+Sign-in payloads are encrypted in transit at the application layer. Browser cookies, CSRF checks, account lockout, and security headers apply to the web app. Script CSP uses a per-request nonce. Sessions, device tokens, and the public-API CORS rules are described in [Profile](#profile) and [API](#api).
 
 ## Backup
 
@@ -270,6 +339,8 @@ Copy these together:
 
 Without the master key, files cannot be recovered. A backup of only one of the three pieces is not enough.
 
+Protected-folder passwords are not stored on the server. Keep those passwords separately. Without them, the files inside those folders cannot be restored from the backup.
+
 ## Limits of this version
 
-This is a test release. There is no mobile app. Behaviour, storage format, and the public API may still change.
+This is a test release. There is no mobile app. The public API cannot read or write files inside protected folders. Behaviour, storage format, and the public API may still change.

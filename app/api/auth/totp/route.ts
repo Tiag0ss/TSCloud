@@ -4,7 +4,8 @@ import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { passwordLengthOk, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
-import { beginTotpSetup, clearTwoFactor, confirmTotpSetup, consumeSecondFactor, totpEnabled } from "@/lib/twoFactor";
+import { beginTotpSetup, clearTwoFactor, confirmTotpSetup, consumeSecondFactor, replaceRecoveryCodes, totpEnabled } from "@/lib/twoFactor";
+import { requireUserTotp } from "@/lib/settings";
 import { findUserById } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
@@ -60,10 +61,32 @@ export async function POST(request: Request) {
     return json({ recoveryCodes: codes });
   }
 
+  if (action === "recovery") {
+    const currentPassword = readString(body.currentPassword) ?? "";
+    const code = readString(body.code) ?? "";
+    if (!record.totpEnabled) return json({ error: "invalid" }, 400);
+    if (!passwordLengthOk(currentPassword) || currentPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
+    if (!(await verifyPassword(currentPassword, record.passwordHash))) {
+      await noteFailure(attemptKey);
+      return json({ error: "credentials" }, 401);
+    }
+    if (!(await consumeSecondFactor(record.id, code))) {
+      await noteFailure(attemptKey);
+      return json({ error: "totp" }, 401);
+    }
+    const codes = await replaceRecoveryCodes(record.id);
+    if (!codes) return json({ error: "invalid" }, 400);
+    await clearFailures(attemptKey);
+    return json({ recoveryCodes: codes });
+  }
+
   if (action === "disable") {
     const currentPassword = readString(body.currentPassword) ?? "";
     const code = readString(body.code) ?? "";
     if (!record.totpEnabled) return json({ error: "invalid" }, 400);
+    if (record.role === "admin" || (await requireUserTotp())) {
+      return json({ error: "totp_required_policy" }, 403);
+    }
     if (!passwordLengthOk(currentPassword) || currentPassword.length > MAX_PASSWORD_LENGTH) return json({ error: "invalid" }, 400);
     if (!(await verifyPassword(currentPassword, record.passwordHash))) {
       await noteFailure(attemptKey);

@@ -14,7 +14,7 @@ export function AuthScreen({
   onReady,
   registrationOpen,
 }: {
-  onReady: (username: string, role: "user" | "admin", email: string | null) => void;
+  onReady: (username: string, role: "user" | "admin", email: string | null, totpSetupRequired?: boolean) => void;
   registrationOpen: boolean;
 }) {
   const { t } = useI18n();
@@ -87,16 +87,17 @@ export function AuthScreen({
       return;
     }
     setPassword("");
-    onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null);
+    window.dispatchEvent(new Event("tscloud-session"));
+    onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null, data.user.totpSetupRequired === true);
   }
 
   return (
     <main className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_28rem]">
-      <section className="hidden min-h-screen flex-col justify-between bg-primary px-10 py-10 text-primary-foreground lg:flex">
-        <BrandLogo inverted size={40} />
+      <section className="hidden min-h-screen flex-col justify-between border-r bg-[color-mix(in_oklab,var(--primary)_12%,var(--background))] px-10 py-10 text-foreground lg:flex">
+        <BrandLogo size={40} />
         <div className="max-w-md">
           <h1 className="text-4xl font-semibold tracking-tight">{t("tagline")}</h1>
-          <p className="mt-4 text-sm text-primary-foreground/80">{t("clientsBody")}</p>
+          <p className="mt-4 text-sm text-muted-foreground">{t("clientsBody")}</p>
         </div>
         <span />
       </section>
@@ -124,17 +125,17 @@ export function AuthScreen({
               <h1 className="font-medium">{t("resetPassword")}</h1>
               <p className="text-sm text-muted-foreground">{t("forgotPasswordLead")}</p>
             </>
-          ) : (
+          ) : registrationOpen ? (
             <div className="flex gap-2">
               <Button type="button" variant={activeMode === "login" ? "default" : "outline"} onClick={() => setMode("login")}>
                 {t("login")}
               </Button>
-              {registrationOpen ? (
-                <Button type="button" variant={activeMode === "register" ? "default" : "outline"} onClick={() => setMode("register")}>
-                  {t("register")}
-                </Button>
-              ) : null}
+              <Button type="button" variant={activeMode === "register" ? "default" : "outline"} onClick={() => setMode("register")}>
+                {t("register")}
+              </Button>
             </div>
+          ) : (
+            <h1 className="font-medium">{t("login")}</h1>
           )}
           <Label htmlFor="username">{activeMode === "login" || activeMode === "forgot" ? t("usernameOrEmail") : t("username")}</Label>
           <Input id="username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />

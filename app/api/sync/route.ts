@@ -7,7 +7,9 @@ import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/li
 import { migrate } from "@/lib/schema";
 import { newToken, currentUser } from "@/lib/session";
 import { sha256Hex } from "@/lib/crypto";
+import { alertFailedLogin, alertNewSyncDevice, clearFailedLoginAlert } from "@/lib/alerts";
 import { insertDevice, updateDeviceCursor } from "@/lib/devices";
+import { totpSetupRequired } from "@/lib/totpPolicy";
 import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
 import { clearLoginFailures, findUserById, findUserByLogin, isUserLocked, noteLoginFailure, updatePasswordHash } from "@/lib/users";
 import { listProtectedFolders, listSkippedFolders, listSyncNodes, visibleSyncChanges } from "@/lib/sync";
@@ -47,15 +49,20 @@ export async function POST(request: Request) {
     }
     if (!(await consumeSecondFactor(user.id, totp))) {
       await noteFailure(attemptKey);
+      await alertFailedLogin(user, ip);
       return json({ error: "totp" }, 401);
     }
     await clearFailures(attemptKey);
     await clearLoginFailures(user.id);
+    await clearFailedLoginAlert(user.id);
     await deleteLoginChallenge(challenge);
+    if (await totpSetupRequired(user.id)) return json({ error: "totp_setup_required" }, 403);
     await ensureRoot(user.id);
     const token = newToken();
     const id = randomUUID();
-    await insertDevice(id, user.id, (pending.deviceName || name || "computador").slice(0, 120), sha256Hex(token), { ip });
+    const deviceName = (pending.deviceName || name || "computador").slice(0, 120);
+    await insertDevice(id, user.id, deviceName, sha256Hex(token), { ip });
+    await alertNewSyncDevice(user, deviceName, ip);
     return json({ token, deviceId: id });
   }
   const attemptKey = `${ip}:sync:${username}`;
@@ -76,6 +83,7 @@ export async function POST(request: Request) {
   if (!(await verifyPassword(password, user.passwordHash))) {
     await noteFailure(attemptKey);
     await noteLoginFailure(user.id);
+    await alertFailedLogin(user, ip);
     return json({ error: "credentials" }, 401);
   }
   if (user.disabled) {
@@ -84,6 +92,7 @@ export async function POST(request: Request) {
   }
   await clearFailures(attemptKey);
   await clearLoginFailures(user.id);
+  await clearFailedLoginAlert(user.id);
   if (passwordNeedsRehash(user.passwordHash)) {
     await updatePasswordHash(user.id, await hashPassword(password));
   }
@@ -91,16 +100,20 @@ export async function POST(request: Request) {
     const next = await createLoginChallenge(user.id, "sync", (name || "computador").slice(0, 120));
     return json({ error: "totp_required", challenge: next }, 401);
   }
+  if (await totpSetupRequired(user.id)) return json({ error: "totp_setup_required" }, 403);
   await ensureRoot(user.id);
   const token = newToken();
   const id = randomUUID();
-  await insertDevice(id, user.id, (name || "computador").slice(0, 120), sha256Hex(token), { ip });
+  const deviceName = (name || "computador").slice(0, 120);
+  await insertDevice(id, user.id, deviceName, sha256Hex(token), { ip });
+  await alertNewSyncDevice(user, deviceName, ip);
   return json({ token, deviceId: id });
 }
 
 export async function GET(request: Request) {
   const user = await currentUser(request);
   if (!user) return json({ error: "unauthorized" }, 401);
+  if (await totpSetupRequired(user.id)) return json({ error: "totp_setup_required" }, 403);
   const url = new URL(request.url);
   const since = Number(url.searchParams.get("since") || "0");
   const root = await ensureRoot(user.id);
@@ -117,6 +130,7 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const user = await currentUser(request);
   if (!user) return json({ error: "unauthorized" }, 401);
+  if (await totpSetupRequired(user.id)) return json({ error: "totp_setup_required" }, 403);
   const body = await readJsonObject(request);
   if (!body) return json({ error: "invalid" }, 400);
   await updateDeviceCursor(user.sessionId, readNumber(body.cursor) ?? 0);

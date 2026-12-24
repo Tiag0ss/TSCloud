@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { AuthScreen } from "@/components/AuthScreen";
 import { DriveApp } from "@/components/DriveApp";
 import { EmailRequired } from "@/components/EmailRequired";
+import { TotpRequired } from "@/components/TotpRequired";
 import { useI18n } from "@/lib/i18n/provider";
 
-type SessionUser = { username: string; role: "user" | "admin"; email: string | null };
+type SessionUser = { username: string; role: "user" | "admin"; email: string | null; totpSetupRequired: boolean };
 
 export function HomeGate() {
   const { t } = useI18n();
@@ -24,6 +25,7 @@ export function HomeGate() {
                 username: data.user.username,
                 role: data.user.role === "admin" ? "admin" : "user",
                 email: typeof data.user.email === "string" ? data.user.email : null,
+                totpSetupRequired: data.user.totpSetupRequired === true,
               }
             : null,
         );
@@ -38,9 +40,12 @@ export function HomeGate() {
     return (
       <AuthScreen
         registrationOpen={registrationOpen}
-        onReady={(username, role, email) => setUser({ username, role, email })}
+        onReady={(username, role, email, totpSetupRequired) => setUser({ username, role, email, totpSetupRequired: totpSetupRequired === true })}
       />
     );
+  }
+  if (user.totpSetupRequired) {
+    return <TotpRequired onReady={() => window.location.reload()} />;
   }
   if (!user.email) {
     return <EmailRequired onSaved={(email) => setUser({ ...user, email })} />;

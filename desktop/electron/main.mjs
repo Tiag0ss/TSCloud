@@ -330,7 +330,7 @@ function localePayload() {
         "protectedFolders", "protectedLead", "protectedEmpty", "protectedLocked", "protectedAsk", "protectedAlways",
         "protectedSession", "protectedAlwaysOn", "protectedSessionOn", "protectedRevoke", "protectedRevokeSession",
         "protectedStopAlways", "protectedConfirm", "folderPassword", "bad_password", "too_many", "unlock_failed", "sync",
-        "totp", "totp_required", "bad_totp",
+        "totp", "totp_required", "totp_setup_required", "bad_totp",
       ].map((key) => [key, translate(locale, key)]),
     ),
   };

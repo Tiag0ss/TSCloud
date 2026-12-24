@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import Script from "next/script";
 import { connection } from "next/server";
 import { SessionIdleGuard } from "@/components/SessionIdleGuard";
+import { TotpSetupGate } from "@/components/TotpSetupGate";
 import ThemeRuntime from "@/components/ThemeRuntime";
 import { I18nProvider } from "@/lib/i18n/provider";
 import { THEME_EARLY_APPLY_SCRIPT } from "@/lib/theme";
@@ -34,7 +35,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="theme-early" strategy="beforeInteractive" nonce={nonce}>{THEME_EARLY_APPLY_SCRIPT}</Script>
         <ThemeRuntime />
         <SessionIdleGuard />
-        <I18nProvider initialLocale="en">{children}</I18nProvider>
+        <I18nProvider initialLocale="en">
+          <TotpSetupGate>{children}</TotpSetupGate>
+        </I18nProvider>
       </body>
     </html>
   );

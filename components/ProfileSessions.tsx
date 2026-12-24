@@ -26,8 +26,21 @@ type DeviceItem = {
 
 function agentLabel(value: string | null, fallback: string) {
   if (!value) return fallback;
-  const trimmed = value.trim();
-  return trimmed.length > 80 ? `${trimmed.slice(0, 77)}…` : trimmed;
+  const ua = value.trim();
+  const browser = /Cursor/i.test(ua) ? "Cursor"
+    : /Edg\//i.test(ua) ? "Edge"
+      : /Firefox\//i.test(ua) ? "Firefox"
+        : /Chrome\//i.test(ua) ? "Chrome"
+          : /Safari\//i.test(ua) ? "Safari"
+            : null;
+  const system = /Android/i.test(ua) ? "Android"
+    : /iPhone|iPad/i.test(ua) ? "iOS"
+      : /Mac OS X|Macintosh/i.test(ua) ? "macOS"
+        : /Windows/i.test(ua) ? "Windows"
+          : /Linux/i.test(ua) ? "Linux"
+            : null;
+  const label = [browser, system].filter(Boolean).join(" · ");
+  return label || fallback;
 }
 
 export function ProfileSessions() {
@@ -107,8 +120,8 @@ export function ProfileSessions() {
                     {session.current ? ` · ${t("currentSession")}` : ""}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {session.ip || t("unknownIp")}
-                    {session.createdAt ? ` · ${formatWhen(session.createdAt, locale)}` : ""}
+                    {session.ip && session.ip !== "local" ? `${session.ip} · ` : ""}
+                    {session.createdAt ? formatWhen(session.createdAt, locale) : ""}
                   </p>
                 </div>
                 <Button
@@ -135,8 +148,8 @@ export function ProfileSessions() {
                 <div className="min-w-0">
                   <p className="truncate text-sm">{device.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {device.ip || t("unknownIp")}
-                    {` · ${formatWhen(device.lastSeenAt || device.createdAt, locale)}`}
+                    {device.ip && device.ip !== "local" ? `${device.ip} · ` : ""}
+                    {formatWhen(device.lastSeenAt || device.createdAt, locale)}
                     {device.expiresAt ? ` · ${t("deviceExpires")} ${formatWhen(device.expiresAt, locale)}` : ""}
                   </p>
                 </div>

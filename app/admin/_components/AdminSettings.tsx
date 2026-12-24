@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AdminHistorySettings } from "@/app/admin/_components/AdminHistorySettings";
 import { AdminOfficeSettings } from "@/app/admin/_components/AdminOfficeSettings";
 import { AdminRegistrationSettings } from "@/app/admin/_components/AdminRegistrationSettings";
+import { AdminTotpSettings } from "@/app/admin/_components/AdminTotpSettings";
 import { AdminShareSettings } from "@/app/admin/_components/AdminShareSettings";
 import { AdminSmtpSettings } from "@/app/admin/_components/AdminSmtpSettings";
 import { AdminTabs } from "@/app/admin/_components/AdminTabs";
@@ -35,7 +36,10 @@ export function AdminSettings() {
       ) : tab === "office" ? (
         <AdminOfficeSettings />
       ) : tab === "access" ? (
-        <AdminRegistrationSettings />
+        <div className="flex flex-col gap-4">
+          <AdminRegistrationSettings />
+          <AdminTotpSettings />
+        </div>
       ) : (
         <AdminSmtpSettings />
       )}

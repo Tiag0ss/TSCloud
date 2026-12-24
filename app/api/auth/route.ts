@@ -11,7 +11,9 @@ import { requestIsHttps } from "@/lib/proxy";
 import { migrate } from "@/lib/schema";
 import { createSession, currentUser, destroySession } from "@/lib/session";
 import { consumeSecondFactor, createLoginChallenge, deleteLoginChallenge, readLoginChallenge } from "@/lib/twoFactor";
-import { allowRegistration } from "@/lib/settings";
+import { allowRegistration, requireUserTotp } from "@/lib/settings";
+import { alertFailedLogin, clearFailedLoginAlert } from "@/lib/alerts";
+import { totpSetupRequired } from "@/lib/totpPolicy";
 import {
   clearLoginFailures,
   countUsers,
@@ -65,6 +67,8 @@ export async function GET(request: Request) {
       storageBytes: await userStorageBytes(record.id),
       quotaBytes: record.quotaBytes,
       totpEnabled: record.totpEnabled,
+      totpSetupRequired: await totpSetupRequired(record.id),
+      totpDisableLocked: record.role === "admin" || (await requireUserTotp()),
     },
     registrationOpen,
   });
@@ -149,10 +153,12 @@ export async function POST(request: Request) {
     }
     if (!(await consumeSecondFactor(record.id, code))) {
       await noteFailure(attemptKey);
+      await alertFailedLogin(record, clientAddress(request));
       return json({ error: "totp" }, 401);
     }
     await clearFailures(attemptKey);
     await clearLoginFailures(record.id);
+    await clearFailedLoginAlert(record.id);
     await deleteLoginChallenge(challenge);
     await ensureRoot(record.id);
     return issue(request, record.id, record.username, record.role, record.email, record.totpEnabled);
@@ -199,6 +205,7 @@ export async function POST(request: Request) {
   if (!(await verifyPassword(password, row.passwordHash))) {
     await noteFailure(attemptKey);
     await noteLoginFailure(row.id);
+    await alertFailedLogin(row, clientAddress(request));
     return json({ error: "credentials" }, 401);
   }
   if (row.disabled) {
@@ -207,6 +214,7 @@ export async function POST(request: Request) {
   }
   await clearFailures(attemptKey);
   await clearLoginFailures(row.id);
+  await clearFailedLoginAlert(row.id);
   if (passwordNeedsRehash(row.passwordHash)) {
     await updatePasswordHash(row.id, await hashPassword(password));
   }
@@ -227,7 +235,7 @@ async function issue(
   totpEnabled: boolean,
 ) {
   const session = await createSession(id, sessionMeta(request));
-  const res = json({ user: { id, username, role, email, totpEnabled } });
+  const res = json({ user: { id, username, role, email, totpEnabled, totpSetupRequired: await totpSetupRequired(id) } });
   res.headers.append("set-cookie", sessionCookie(request, session.token, SESSION_TTL_DAYS * 24 * 60 * 60));
   return res;
 }

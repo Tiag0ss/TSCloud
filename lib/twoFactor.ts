@@ -73,6 +73,17 @@ export async function confirmTotpSetup(userId: string, code: string) {
   return codes;
 }
 
+export async function replaceRecoveryCodes(userId: string) {
+  const row = await totpRow(userId);
+  if (!row?.totpEnabled) return null;
+  const codes = newRecoveryCodes();
+  await execute("DELETE FROM totp_recovery WHERE user_id = ?", [userId]);
+  for (const item of codes) {
+    await execute("INSERT INTO totp_recovery (id, user_id, code_hash) VALUES (?, ?, ?)", [randomUUID(), userId, recoveryCodeHash(item)]);
+  }
+  return codes;
+}
+
 export async function consumeSecondFactor(userId: string, code: string) {
   const row = await totpRow(userId);
   if (!row?.totpEnabled || !row.secretEnc) return false;

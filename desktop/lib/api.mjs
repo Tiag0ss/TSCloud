@@ -18,6 +18,7 @@ export async function login(server, username, password, name, extra = {}) {
   }
   if (res.status === 401 && data.error === "totp") throw new Error("bad_totp");
   if (res.status === 403 && data.error === "locked") throw new Error("locked");
+  if (res.status === 403 && data.error === "totp_setup_required") throw new Error("totp_setup_required");
   if (res.status === 429) throw new Error("too_many");
   if (res.status === 400 && data.error === "encryption_required") throw new Error("encryption");
   if (!res.ok) throw new Error("login");
@@ -34,6 +35,10 @@ export async function api(account, pathname, init = {}) {
 
 export async function snapshot(account, since = 0) {
   const res = await api(account, `/api/sync?since=${since}`);
+  if (res.status === 403) {
+    const data = await res.json().catch(() => ({}));
+    if (data.error === "totp_setup_required") throw new Error("totp_setup_required");
+  }
   if (!res.ok) throw new Error("sync");
   const snap = await res.json();
   const { revealSnapshot } = await import("./vaultSession.mjs");

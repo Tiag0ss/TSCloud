@@ -13,7 +13,7 @@ export function AuthTotpForm({
   onCancel,
 }: {
   challenge: string;
-  onReady: (username: string, role: "user" | "admin", email: string | null) => void;
+  onReady: (username: string, role: "user" | "admin", email: string | null, totpSetupRequired?: boolean) => void;
   onCancel: () => void;
 }) {
   const { t } = useI18n();
@@ -47,7 +47,8 @@ export function AuthTotpForm({
           );
           return;
         }
-        onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null);
+        window.dispatchEvent(new Event("tscloud-session"));
+        onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null, data.user.totpSetupRequired === true);
       }}
     >
       <h1 className="font-medium">{t("twoFactor")}</h1>

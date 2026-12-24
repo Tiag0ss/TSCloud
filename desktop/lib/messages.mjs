@@ -84,6 +84,7 @@ const catalogs = {
     sync: "Não foi possível contactar o servidor.",
     totp: "Código de autenticação",
     totp_required: "Introduza o código de autenticação ou um código de recuperação.",
+    totp_setup_required: "Active a autenticação de dois factores na web antes de sincronizar.",
     bad_totp: "O código de autenticação está incorrecto.",
   },
   en: {
@@ -162,6 +163,7 @@ const catalogs = {
     sync: "Could not reach the server.",
     totp: "Authentication code",
     totp_required: "Enter the authentication code or a recovery code.",
+    totp_setup_required: "Turn on two-factor authentication on the web before syncing.",
     bad_totp: "The authentication code is incorrect.",
   },
   es: {
@@ -240,6 +242,7 @@ const catalogs = {
     sync: "No se pudo contactar el servidor.",
     totp: "Código de autenticación",
     totp_required: "Introduzca el código de autenticación o un código de recuperación.",
+    totp_setup_required: "Active la autenticación de dos factores en la web antes de sincronizar.",
     bad_totp: "El código de autenticación es incorrecto.",
   },
   fr: {
@@ -318,6 +321,7 @@ const catalogs = {
     sync: "Impossible de joindre le serveur.",
     totp: "Code d’authentification",
     totp_required: "Saisissez le code d’authentification ou un code de récupération.",
+    totp_setup_required: "Activez l’authentification à deux facteurs sur le web avant de synchroniser.",
     bad_totp: "Le code d’authentification est incorrect.",
   },
 };
