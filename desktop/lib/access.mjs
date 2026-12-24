@@ -1,4 +1,5 @@
 import { lockProtectedFolder, snapshot, unlockProtectedFolder } from "./api.mjs";
+import { forgetVaultKey, unlockVaultFolder } from "./vaultSession.mjs";
 
 const sessions = new Map();
 
@@ -24,8 +25,8 @@ export function setSessionAccess(accountId, folderId, password) {
 }
 
 export function clearSessionAccess(accountId, folderId) {
+  forgetVaultKey(accountId, folderId);
   const items = accountSessions(accountId);
-  items.delete(folderId);
   if (!items.size) sessions.delete(accountId);
 }
 
@@ -50,7 +51,7 @@ export async function applyFolderAccess(account, extras = []) {
       continue;
     }
     try {
-      await unlockProtectedFolder(account, folder.id, password);
+      await unlockVaultFolder(account, folder, password, unlockProtectedFolder);
     } catch (error) {
       if (!(error instanceof Error) || error.message !== "bad_password") throw error;
       if (folder.unlocked) await lockProtectedFolder(account, folder.id);

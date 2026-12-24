@@ -23,6 +23,12 @@ export function downloadFile(id: string) {
   link.click();
 }
 
+export async function downloadVaultFile(id: string, name: string, vaultId: string | null) {
+  const { fetchVaultFile } = await import("@/lib/vaultClient");
+  const bytes = await fetchVaultFile(id, vaultId);
+  saveBlob(new Blob([bytes]), name);
+}
+
 export async function downloadArchive(ids: string[]) {
   const res = await fetch("/api/archive", {
     method: "POST",

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { OfficePreview } from "@/components/OfficePreview";
 import { useI18n } from "@/lib/i18n/provider";
 import { canEditFile, previewKind, type PreviewNode } from "@/lib/preview";
+import { downloadVaultFile } from "@/components/drive/download";
 
 export type { PreviewNode };
 export { canEditFile };
@@ -32,32 +33,51 @@ export function FilePreview({
 }) {
   const { t } = useI18n();
   const detected = previewKind(node);
-  const kind = detected === "office" && !office ? "none" : detected;
+  const kind = detected === "office" && (!office || node.sealed) ? "none" : detected;
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState(false);
-  const source = src ?? `/api/files/${node.id}`;
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const source = objectUrl ?? src ?? `/api/files/${node.id}`;
 
   useEffect(() => {
-    if (kind !== "text") return;
     let cancelled = false;
-    void fetch(source)
-      .then(async (res) => {
-        if (!res.ok) throw new Error("preview");
-        return res.text();
-      })
-      .then((value) => {
+    let created: string | null = null;
+    async function load() {
+      const probe = await fetch(src ?? `/api/files/${node.id}`);
+      if (!probe.ok) throw new Error("preview");
+      const sealed = node.sealed || probe.headers.get("x-tscloud-sealed") === "1";
+      if (!sealed) {
+        if (kind !== "text") return;
+        const value = await probe.text();
         if (!cancelled) {
           setError(false);
           setText(value);
         }
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      });
+        return;
+      }
+      const raw = new Uint8Array(await probe.arrayBuffer());
+      const vaultId = probe.headers.get("x-tscloud-vault");
+      const { openVaultBytes, readVaultKey } = await import("@/lib/vaultClient");
+      const key = vaultId ? readVaultKey(vaultId) : null;
+      if (!key) throw new Error("locked");
+      const bytes = await openVaultBytes(key, raw);
+      if (cancelled) return;
+      if (kind === "text") {
+        setError(false);
+        setText(new TextDecoder().decode(bytes));
+        return;
+      }
+      created = URL.createObjectURL(new Blob([bytes], { type: node.mime }));
+      setObjectUrl(created);
+    }
+    void load().catch(() => {
+      if (!cancelled) setError(true);
+    });
     return () => {
       cancelled = true;
+      if (created) URL.revokeObjectURL(created);
     };
-  }, [kind, source]);
+  }, [kind, node.id, node.mime, node.sealed, src]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -75,8 +95,18 @@ export function FilePreview({
           <p className="text-xs text-muted-foreground">{t("preview")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => downloadFile(source)}>{t("download")}</Button>
-          {allowEdit && canEditFile(node) && node.access !== "read" ? <Button onClick={onEdit}>{t("edit")}</Button> : null}
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (node.sealed) void downloadVaultFile(node.id, node.name, null);
+              else downloadFile(source);
+            }}
+          >
+            {t("download")}
+          </Button>
+          {allowEdit && canEditFile(node) && node.access !== "read" && !(node.sealed && kind === "none" && /\.(docx|xlsx|pptx)$/i.test(node.name)) ? (
+            <Button onClick={onEdit}>{t("edit")}</Button>
+          ) : null}
           <Button variant="outline" onClick={onClose}>{t("close")}</Button>
         </div>
       </div>
@@ -89,18 +119,18 @@ export function FilePreview({
           <pre className="min-h-0 flex-1 overflow-auto bg-card p-4 font-mono text-sm whitespace-pre-wrap">{text}</pre>
         )
       ) : null}
-      {kind === "image" ? (
+      {kind === "image" && source ? (
         <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/40 p-4">
           <img src={source} alt={node.name} className="max-h-full max-w-full object-contain" />
         </div>
       ) : null}
-      {kind === "pdf" ? <iframe title={node.name} src={source} className="min-h-0 flex-1 bg-card" /> : null}
-      {kind === "audio" ? (
+      {kind === "pdf" && (!node.sealed || objectUrl) ? <iframe title={node.name} src={source} className="min-h-0 flex-1 bg-card" /> : null}
+      {kind === "audio" && (!node.sealed || objectUrl) ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <audio controls src={source} className="w-full max-w-xl" />
         </div>
       ) : null}
-      {kind === "video" ? (
+      {kind === "video" && (!node.sealed || objectUrl) ? (
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black p-4">
           <video controls src={source} className="max-h-full max-w-full" />
         </div>
@@ -108,8 +138,16 @@ export function FilePreview({
       {kind === "office" ? <OfficePreview nodeId={node.id} /> : null}
       {kind === "none" ? (
         <div className="flex flex-1 flex-col items-start gap-3 p-6">
-          <p>{t("previewUnavailable")}</p>
-          <Button variant="outline" onClick={() => downloadFile(source)}>{t("download")}</Button>
+          <p>{node.sealed && /\.(docx|xlsx|pptx)$/i.test(node.name) ? t("vaultOfficeBlocked") : t("previewUnavailable")}</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (node.sealed) void downloadVaultFile(node.id, node.name, null);
+              else downloadFile(source);
+            }}
+          >
+            {t("download")}
+          </Button>
         </div>
       ) : null}
     </div>

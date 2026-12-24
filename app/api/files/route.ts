@@ -1,6 +1,7 @@
 import { blankOffice } from "@/lib/blank";
 import { badName, json, refuseCrossSite } from "@/lib/http";
 import { ensureRoot, findChild, mimeFor, toPublic, writeFileNode } from "@/lib/nodes";
+import { inVault } from "@/lib/vault";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
@@ -19,6 +20,15 @@ export async function POST(request: Request) {
   const access = await requireAccessibleNode(auth.user, parentId, "write");
   if ("error" in access) return access.error;
   if (access.locked || access.node.kind !== "folder") return json({ error: "locked" }, 423);
+  const vault = await inVault(access.node);
+  const sealed = url.searchParams.get("sealed") === "1";
+  const rewrite = url.searchParams.get("rewrite") === "1";
+  if (vault && !sealed && !rewrite) return json({ error: "vault_required" }, 400);
+  if (vault && (url.searchParams.get("blank") === "1" || url.searchParams.get("create") === "1")) {
+    return json({ error: "vault_office" }, 400);
+  }
+  const plainSize = Number(url.searchParams.get("plainSize") || "");
+  const plainSha = url.searchParams.get("plainSha");
   const existing = await findChild(access.node.ownerId, parentId, name);
   if (existing && existing.kind !== "file") return json({ error: "exists" }, 409);
   if (existing && (url.searchParams.get("blank") === "1" || url.searchParams.get("create") === "1")) {
@@ -34,6 +44,9 @@ export async function POST(request: Request) {
       mime: mimeFor(name),
       source: blank ? (async function* () { yield blank; })() : limitedBody(request),
       existing,
+      contentSealed: sealed && !rewrite,
+      plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
+      plainSha: sealed ? plainSha : null,
     });
     return json({ node: toPublic(node, false) });
   } catch (error) {

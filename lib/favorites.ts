@@ -5,6 +5,7 @@ import { fillFolderSizes } from "./folderSize";
 import { ancestorLocked, getNode, toPublic } from "./nodes";
 import { migrate } from "./schema";
 import { findUserById } from "./users";
+import { inVault } from "./vault";
 
 export async function listFavorites(userId: string, sessionId: string) {
   await migrate();
@@ -33,6 +34,7 @@ export async function listFavorites(userId: string, sessionId: string) {
       shared: access !== "owner",
       ownerName: owner?.username ?? null,
       favorite: true,
+      inVault: await inVault(node),
     });
   }
   items.sort((a, b) => {

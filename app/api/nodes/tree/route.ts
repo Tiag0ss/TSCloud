@@ -10,6 +10,7 @@ export type FolderTreeNode = {
   name: string;
   locked: boolean;
   protected: boolean;
+  inVault: boolean;
   color: string | null;
   icon: string | null;
   shared?: boolean;
@@ -21,7 +22,7 @@ export type FolderTreeNode = {
 };
 
 async function folderLocked(sessionId: string, folder: NodeRow) {
-  return Boolean(folder.passwordHash) && !(await isUnlocked(sessionId, folder.id));
+  return Boolean(folder.passwordHash || folder.vaultVerifier) && !(await isUnlocked(sessionId, folder.id));
 }
 
 async function buildTree(
@@ -29,13 +30,16 @@ async function buildTree(
   folder: NodeRow,
   locked: boolean,
   extra?: Partial<Pick<FolderTreeNode, "shared" | "grantRoot" | "permission" | "ownerName" | "name">>,
+  parentVault = false,
 ): Promise<FolderTreeNode> {
+  const vault = parentVault || Boolean(folder.passwordHash || folder.vaultVerifier);
   const node: FolderTreeNode = {
     id: folder.id,
     parentId: extra?.shared && !folder.parentId ? folder.id : folder.parentId,
     name: extra?.name ?? folder.name,
     locked,
-    protected: Boolean(folder.passwordHash),
+    protected: Boolean(folder.passwordHash || folder.vaultVerifier),
+    inVault: vault,
     color: folder.color,
     icon: folder.icon,
     shared: extra?.shared,
@@ -52,7 +56,7 @@ async function buildTree(
     node.children.push(
       await buildTree(sessionId, child, await folderLocked(sessionId, child), extra?.shared
         ? { shared: true, permission: extra.permission, ownerName: extra.ownerName }
-        : undefined),
+        : undefined, vault),
     );
   }
   return node;

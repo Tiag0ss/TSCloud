@@ -44,7 +44,7 @@ export function FolderTreeActions({
       {isRoot || !canMutate ? null : (
         <Item onClick={() => onAction("rename", node)}>{t("rename")}</Item>
       )}
-      {ownerActions ? (
+      {ownerActions && !node.protected && !node.inVault ? (
         <Item onClick={() => onAction("share", node)}>{t("share")}</Item>
       ) : null}
       {isRoot || !ownerActions || node.locked ? null : (

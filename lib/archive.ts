@@ -60,6 +60,7 @@ async function walk(
   if (seen.has(node.id)) return;
   seen.add(node.id);
   if (node.kind === "file") {
+    if (node.contentSealed) throw new Error("vault_required");
     totals.files += 1;
     totals.bytes += node.size;
     if (totals.files > MAX_FILES || totals.bytes > MAX_BYTES) throw new Error("too_large");
@@ -99,6 +100,7 @@ export async function planArchive(user: AuthUser, ids: string[]) {
     const access = await requireAccessibleNode(user, id);
     if ("error" in access) return { error: access.error };
     if (access.locked) return { error: json({ error: "locked" }, 423) };
+    if (access.node.contentSealed) return { error: json({ error: "vault_required" }, 400) };
     roots.push(access.node);
   }
   if (roots.length === 1 && roots[0].kind === "folder") {
@@ -110,6 +112,9 @@ export async function planArchive(user: AuthUser, ids: string[]) {
   } catch (error) {
     if (error instanceof Error && error.message === "too_large") {
       return { error: json({ error: "too_large" }, 413) };
+    }
+    if (error instanceof Error && error.message === "vault_required") {
+      return { error: json({ error: "vault_required" }, 400) };
     }
     throw error;
   }

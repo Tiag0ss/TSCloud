@@ -11,7 +11,8 @@ import {
   sessionItems,
   setSessionAccess,
 } from "../lib/access.mjs";
-import { lockProtectedFolder, login, unlockProtectedFolder } from "../lib/api.mjs";
+import { lockProtectedFolder, login, snapshot, unlockProtectedFolder } from "../lib/api.mjs";
+import { unlockVaultFolder } from "../lib/vaultSession.mjs";
 import { loadAccounts, saveAccounts } from "../lib/config.mjs";
 import { addHistory, loadHistory } from "../lib/history.mjs";
 import { defaultFolder, folderName } from "../lib/paths.mjs";
@@ -558,7 +559,10 @@ ipcMain.handle("protected:grant", async (_event, payload) => {
   const index = accounts.findIndex((item) => item.id === id);
   if (index < 0) return { error: "not_found" };
   try {
-    await unlockProtectedFolder(accounts[index], folderId, password);
+    const snap = await snapshot(accounts[index], 0);
+    const folder = (Array.isArray(snap.protected) ? snap.protected : []).find((item) => item.id === folderId);
+    if (!folder) return { error: "not_found" };
+    await unlockVaultFolder(accounts[index], folder, password, unlockProtectedFolder);
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
     return { error: code === "bad_password" || code === "too_many" ? code : "unlock_failed" };

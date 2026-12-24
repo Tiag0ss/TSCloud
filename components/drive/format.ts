@@ -26,6 +26,7 @@ export function treeNodeToItem(node: FolderTreeNode): NodeItem {
     updatedAt: new Date().toISOString(),
     locked: node.locked,
     protected: node.protected,
+    inVault: Boolean(node.inVault || node.protected),
     color: node.color ?? null,
     icon: node.icon ?? null,
     access: node.permission === "read" || node.permission === "edit" ? node.permission : "owner",

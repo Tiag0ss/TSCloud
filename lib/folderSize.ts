@@ -7,7 +7,8 @@ type SizeNode = {
   parentId: string | null;
   kind: "folder" | "file";
   size: number;
-  passwordHash: string | null;
+    passwordHash: string | null;
+    vaultVerifier: string | null;
 };
 
 function marks(count: number) {
@@ -22,7 +23,7 @@ async function unlockedFolders(sessionId: string) {
   );
   for (const row of rows) ids.add(String(row.folder_id));
   const deviceRows = await query<RowDataPacket[]>(
-    `SELECT d.folder_id, d.password_hash AS stored_hash, n.password_hash AS folder_hash
+    `SELECT d.folder_id, d.password_hash AS stored_hash, COALESCE(n.vault_verifier, n.password_hash) AS folder_hash
      FROM device_unlocks d
      JOIN nodes n ON n.id = d.folder_id
      WHERE d.device_id = ?`,
@@ -44,7 +45,7 @@ async function ownerIdsFor(folderIds: string[]) {
 
 async function sizeIndex(ownerIds: string[]) {
   const rows = await query<RowDataPacket[]>(
-    `SELECT id, parent_id, kind, size, password_hash FROM nodes WHERE trashed_at IS NULL AND owner_id IN (${marks(ownerIds.length)})`,
+    `SELECT id, parent_id, kind, size, password_hash, vault_verifier FROM nodes WHERE trashed_at IS NULL AND owner_id IN (${marks(ownerIds.length)})`,
     ownerIds,
   );
   return rows.map((row) => ({
@@ -53,6 +54,7 @@ async function sizeIndex(ownerIds: string[]) {
     kind: row.kind === "folder" ? "folder" : "file",
     size: Number(row.size),
     passwordHash: row.password_hash ? String(row.password_hash) : null,
+    vaultVerifier: row.vault_verifier ? String(row.vault_verifier) : null,
   })) satisfies SizeNode[];
 }
 
@@ -77,7 +79,7 @@ function folderSizes(nodes: SizeNode[], unlocked: Set<string>) {
     }
     let total = 0;
     for (const child of children.get(id) ?? []) {
-      if (child.kind === "folder" && child.passwordHash && !unlocked.has(child.id)) continue;
+      if (child.kind === "folder" && (child.passwordHash || child.vaultVerifier) && !unlocked.has(child.id)) continue;
       total += sizeOf(child.id);
     }
     memo.set(id, total);

@@ -10,7 +10,7 @@ import { DriveDialogs } from "@/components/drive/DriveDialogs";
 import { DriveHeader } from "@/components/drive/DriveHeader";
 import { DriveListing } from "@/components/drive/DriveListing";
 import { DriveSidebar } from "@/components/drive/DriveSidebar";
-import { downloadNodes } from "@/components/drive/download";
+import { downloadNodes, downloadVaultFile } from "@/components/drive/download";
 import { hasNodeDrag, readNodeDrag } from "@/components/drive/nodeDrag";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { TextEditorOverlay } from "@/components/drive/TextEditorOverlay";
@@ -76,7 +76,19 @@ export function DriveApp({
     });
   }
 
-  async function downloadCurrent(nodes: { id: string; kind: "folder" | "file" }[]) {
+  async function downloadCurrent(nodes: { id: string; kind: "folder" | "file"; name?: string; sealed?: boolean }[]) {
+    const vaultId = drive.crumbs.some((item) => item.protected) ? drive.crumbs.filter((item) => item.protected).at(-1)?.id ?? null : null;
+    if (vaultId) {
+      try {
+        for (const node of nodes) {
+          if (node.kind === "file") await downloadVaultFile(node.id, node.name || "download", vaultId);
+        }
+        if (nodes.some((node) => node.kind === "folder")) drive.setStatus(t("vaultFolderDownload"));
+      } catch {
+        drive.setStatus(t("error"));
+      }
+      return;
+    }
     const ok = await downloadNodes(nodes);
     if (!ok) drive.setStatus(t("error"));
   }

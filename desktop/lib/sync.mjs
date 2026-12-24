@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteNode, downloadFile, snapshot, uploadFile } from "./api.mjs";
+import { openRemoteFile, sealLocalFile } from "./vaultSession.mjs";
 import { underSkipped } from "./paths.mjs";
 
 function sha(buf) {
@@ -55,7 +56,8 @@ export async function syncOnce(account, folder, state, onEvent = () => {}) {
       onEvent({ action: "conflict", path: node.path });
     }
     if (!localSha || (node.sha && localSha !== node.sha && (!known || localSha === known.sha))) {
-      const buf = await downloadFile(account, node.id);
+      const downloaded = await downloadFile(account, node.id);
+      const buf = openRemoteFile(account.id, snap.protected, node.path, downloaded);
       await mkdir(path.dirname(localPath), { recursive: true });
       await writeFile(localPath, buf);
       state.files[node.path] = { sha: sha(buf), version: node.version, id: node.id };
@@ -78,7 +80,8 @@ export async function syncOnce(account, folder, state, onEvent = () => {}) {
     const known = state.files[rel];
     const remoteNode = remote.get(rel);
     if (!remoteNode || !known || known.sha !== localSha) {
-      const data = await uploadFile(account, rel, buf, remoteNode?.version ?? 0);
+      const sealed = sealLocalFile(account.id, snap.protected, rel, buf);
+      const data = await uploadFile(account, rel, sealed.buf, remoteNode?.version ?? 0, sealed.extra);
       if (data.conflict) onEvent({ action: "conflict", path: data.node?.name || rel });
       if (data.node) {
         state.files[rel] = { sha: localSha, version: data.node.version, id: data.node.id };

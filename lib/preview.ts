@@ -4,6 +4,7 @@ export type PreviewNode = {
   mime: string;
   size: number;
   access?: "owner" | "read" | "edit";
+  sealed?: boolean;
 };
 
 export type PreviewKind = "text" | "image" | "pdf" | "audio" | "video" | "office" | "none";

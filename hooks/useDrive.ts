@@ -8,6 +8,8 @@ import { downloadArchive } from "@/components/drive/download";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import { useFolderLock } from "@/hooks/useFolderLock";
 import { useI18n } from "@/lib/i18n/provider";
+import { uploadVaultAware } from "@/lib/vaultActions";
+import { fetchVaultFile, forgetAllVaultKeys, vaultIdFromCrumbs } from "@/lib/vaultClient";
 
 const FOLDER_PARAM = "folder";
 const HOME_ID = "home";
@@ -380,6 +382,25 @@ export function useDrive() {
     if (ext) {
       if (!name.toLowerCase().endsWith(ext)) name = `${name.replace(/\.[^.]+$/, "")}${ext}`;
     } else if (!name.includes(".")) name = `${name}.txt`;
+    const vaultId = vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[]);
+    if (vaultId && /\.(docx|xlsx|pptx)$/i.test(name)) {
+      setStatus(t("vaultOfficeBlocked"));
+      return;
+    }
+    if (vaultId) {
+      const file = new File([""], name, { type: "text/plain" });
+      const res = await uploadVaultAware(folderId, file, vaultId);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatus(data.error === "exists" ? t("fileExists") : t("error"));
+        return;
+      }
+      setDialog(null);
+      setField("");
+      await load(folderId);
+      if (data.node) await startEdit(data.node);
+      return;
+    }
     const blank = /\.(docx|xlsx|pptx)$/i.test(name) ? "&blank=1" : "";
     const res = await fetch(
       `/api/files?parentId=${encodeURIComponent(folderId)}&name=${encodeURIComponent(name)}&create=1${blank}`,
@@ -401,11 +422,15 @@ export function useDrive() {
     if (!files || !target || target === HOME_ID || isVirtualFolder(target)) return;
     setBusy(true);
     setStatus("");
+    const vaultId = vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[]);
     for (const file of Array.from(files)) {
-      const res = await fetch(`/api/files?parentId=${encodeURIComponent(target)}&name=${encodeURIComponent(file.name)}`, {
-        method: "POST",
-        body: file,
-      });
+      let res: Response;
+      try {
+        res = await uploadVaultAware(target, file, vaultId);
+      } catch {
+        setStatus(t("error"));
+        break;
+      }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setStatus(data.error === "quota" ? t("quotaExceeded") : res.status === 413 ? t("tooLarge") : t("error"));
@@ -475,16 +500,19 @@ export function useDrive() {
     }
     setPreview(null);
     if (/\.(txt|md|csv|json)$/i.test(node.name)) {
-      const res = await fetch(`/api/files/${node.id}`);
-      if (!res.ok) {
+      try {
+        const bytes = await fetchVaultFile(node.id, vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[]));
+        setEditor({ node, text: new TextDecoder().decode(bytes) });
+      } catch {
         setStatus(t("error"));
-        return;
       }
-      const text = await res.text();
-      setEditor({ node, text });
       return;
     }
     if (/\.(docx|xlsx|pptx)$/i.test(node.name)) {
+      if (node.sealed || vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[])) {
+        setStatus(t("vaultOfficeBlocked"));
+        return;
+      }
       router.push(`/office/${node.id}`);
     }
   }
@@ -493,10 +521,14 @@ export function useDrive() {
     if (!editor || !folderId) return;
     setStatus(t("saving"));
     const saved = editor.node;
-    const res = await fetch(`/api/files?parentId=${encodeURIComponent(folderId)}&name=${encodeURIComponent(saved.name)}`, {
-      method: "POST",
-      body: editor.text,
-    });
+    const file = new File([editor.text], saved.name, { type: saved.mime || "text/plain" });
+    let res: Response;
+    try {
+      res = await uploadVaultAware(folderId, file, vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[]));
+    } catch {
+      setStatus(t("error"));
+      return;
+    }
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       setStatus(data.error === "quota" ? t("quotaExceeded") : t("error"));
@@ -579,6 +611,10 @@ export function useDrive() {
       return;
     }
     if (action === "share") {
+      if (item.protected || item.sealed || item.inVault) {
+        setStatus(t("vaultShareBlocked"));
+        return;
+      }
       setField("");
       setDialog({ kind: "share", node: item });
       return;
@@ -678,6 +714,7 @@ export function useDrive() {
   });
   const insideProtected = Boolean(folder && !folder.locked && crumbs.some((item) => item.protected));
   useFolderLock(insideProtected, () => {
+    forgetAllVaultKeys();
     void fetch("/api/nodes/unlock", { method: "DELETE" }).then(() => {
       const id = folderIdRef.current;
       if (id) void load(id, true);

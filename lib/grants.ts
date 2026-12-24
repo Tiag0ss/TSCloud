@@ -44,7 +44,7 @@ export async function listOutgoingGrants(nodeId: string, ownerId: string) {
 export async function listIncomingGrants(granteeId: string) {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    `SELECT g.id, g.node_id, g.permission, u.username AS owner_name, n.name_enc, n.password_hash
+    `SELECT g.id, g.node_id, g.permission, u.username AS owner_name, n.name_enc, n.password_hash, n.vault_verifier
      FROM node_grants g
      JOIN users u ON u.id = g.owner_id
      JOIN nodes n ON n.id = g.node_id
@@ -61,8 +61,8 @@ export async function listIncomingGrants(granteeId: string) {
       name,
       ownerName: row.owner_name as string,
       permission: row.permission === "edit" ? "edit" : "read",
-      locked: Boolean(row.password_hash),
-      protected: Boolean(row.password_hash),
+      locked: Boolean(row.password_hash || row.vault_verifier),
+      protected: Boolean(row.password_hash || row.vault_verifier),
     });
   }
   return grants;

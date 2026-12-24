@@ -14,7 +14,7 @@ import {
 export async function inLockedTree(node: NodeRow, sessionId: string) {
   let current: NodeRow | null = node;
   while (current) {
-    if (current.kind === "folder" && current.passwordHash && !(await isUnlocked(sessionId, current.id))) return true;
+    if (current.kind === "folder" && (current.passwordHash || current.vaultVerifier) && !(await isUnlocked(sessionId, current.id))) return true;
     if (!current.parentId) break;
     current = await getNode(current.parentId);
   }
@@ -40,7 +40,7 @@ export async function listSkippedFolders(userId: string, sessionId: string) {
   const nodes = await listAll(userId);
   const skipped = [];
   for (const node of nodes) {
-    if (node.kind !== "folder" || !node.passwordHash) continue;
+    if (node.kind !== "folder" || !(node.passwordHash || node.vaultVerifier)) continue;
     if (!(await inLockedTree(node, sessionId))) continue;
     skipped.push({ id: node.id, path: await nodePath(node) });
   }
@@ -51,11 +51,14 @@ export async function listProtectedFolders(userId: string, sessionId: string) {
   const nodes = await listAll(userId);
   const folders = [];
   for (const node of nodes) {
-    if (node.kind !== "folder" || !node.passwordHash) continue;
+    if (node.kind !== "folder" || !(node.passwordHash || node.vaultVerifier)) continue;
     folders.push({
       id: node.id,
       path: await nodePath(node),
       unlocked: await isUnlocked(sessionId, node.id),
+      vault: Boolean(node.vaultVerifier),
+      salt: node.vaultSalt,
+      check: node.vaultCheck,
     });
   }
   folders.sort((a, b) => a.path.localeCompare(b.path, "pt"));

@@ -242,7 +242,9 @@ Details are in [`docs/whats-new/README.md`](docs/whats-new/README.md).
 
 ## Security
 
-Encryption applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt the files. Anyone missing the master key cannot recover them.
+Encryption applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt ordinary files. Anyone missing the master key cannot recover them.
+
+A password-protected folder adds a second layer. The browser or desktop client encrypts those files with a key derived from the folder password. The server stores only a verifier, never the password or the folder key. The master key alone cannot decrypt a protected folder. Without the folder password the files cannot be recovered, including by an administrator. Protected folders cannot be shared.
 
 Keep `.env`, `data/`, and `keys/` out of git and out of image builds. Do not publish those files.
 
@@ -260,4 +262,4 @@ Without the master key, files cannot be recovered. A backup of only one of the t
 
 ## Limits of this version
 
-This is a test release. There is no mobile app. Folder passwords control access in the app and in the desktop client; they are not a substitute for the server-side encryption. Behaviour, storage format, and the public API may still change.
+This is a test release. There is no mobile app. Behaviour, storage format, and the public API may still change.

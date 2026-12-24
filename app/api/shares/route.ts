@@ -5,6 +5,7 @@ import { json, refuseCrossSite } from "@/lib/http";
 import { hashPassword } from "@/lib/password";
 import { MAX_PASSWORD_LENGTH } from "@/lib/config";
 import { noteShare } from "@/lib/nodes";
+import { shareBlocked } from "@/lib/vault";
 import { deleteShare, insertShare, listShares } from "@/lib/shares";
 import { isShareLinkDays, shareLinkDays } from "@/lib/settings";
 import { readJsonObject, readNumber, readString } from "@/lib/validate";
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
   const access = await requireOwnedNode(auth.user, nodeId);
   if ("error" in access) return access.error;
   if (access.locked) return json({ error: "locked" }, 423);
+  if (await shareBlocked(access.node)) return json({ error: "vault_share" }, 403);
   const token = randomBytes(24).toString("hex");
   if (password && (password.length < 8 || password.length > MAX_PASSWORD_LENGTH)) return json({ error: "short_password" }, 400);
   const passwordHash = password ? await hashPassword(password) : null;

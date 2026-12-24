@@ -94,7 +94,7 @@ export async function POST(request: Request) {
   const target = await savedFileUrl(signed.url);
   if (!target) return json({ error: 1 });
   const node = await getNode(nodeId);
-  if (!node || node.kind !== "file" || node.trashedAt) return json({ error: 1 });
+  if (!node || node.kind !== "file" || node.trashedAt || node.contentSealed) return json({ error: 1 });
   const file = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(60_000) });
   if (!file.ok || !file.body) return json({ error: 1 });
   const length = Number(file.headers.get("content-length") || "0");

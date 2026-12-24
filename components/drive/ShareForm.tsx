@@ -15,8 +15,10 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
   const [expiresDays, setExpiresDays] = useState(0);
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
+  const blocked = Boolean(node.protected || node.sealed || node.inVault);
 
   useEffect(() => {
+    if (blocked) return;
     let cancelled = false;
     void fetch(`/api/shares?nodeId=${encodeURIComponent(node.id)}`)
       .then((res) => res.json())
@@ -29,7 +31,16 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
     return () => {
       cancelled = true;
     };
-  }, [node.id]);
+  }, [blocked, node.id]);
+
+  if (blocked) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">{t("vaultShareBlocked")}</p>
+        <Button type="button" variant="ghost" onClick={onDone}>{t("cancel")}</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto">
@@ -74,7 +85,7 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
         }
         const data = await res.json();
         if (!res.ok) {
-          setError(data.error === "short_password" ? t("sharePasswordTooShort") : t("error"));
+          setError(data.error === "short_password" ? t("sharePasswordTooShort") : data.error === "vault_share" ? t("vaultShareBlocked") : t("error"));
           return;
         }
         setPassword("");

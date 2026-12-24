@@ -4,6 +4,7 @@ import { ancestorLocked, ensureRoot, listAll, nodePath, toPublic } from "@/lib/n
 import { requireUser } from "@/lib/guard";
 import { collectGrantedNodes, listGrantedFiles, listGrantedTrees, resolveAccess } from "@/lib/grants";
 import { findUserById } from "@/lib/users";
+import { inVault } from "@/lib/vault";
 
 export async function GET(request: Request) {
   const auth = await requireUser(request);
@@ -42,6 +43,7 @@ export async function GET(request: Request) {
       access,
       shared: access !== "owner",
       ownerName: ownerName || null,
+      inVault: await inVault(node),
     });
   }
   results.sort((a, b) => {

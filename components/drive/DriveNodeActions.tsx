@@ -45,7 +45,7 @@ export function DriveNodeActions({
       </Item>
       {node.kind === "file" ? (
         <>
-          {canEditFile(node) && canWrite ? (
+          {canEditFile(node) && canWrite && !(node.sealed && /\.(docx|xlsx|pptx)$/i.test(node.name)) ? (
             <Item onClick={() => onEdit(node)}>{t("edit")}</Item>
           ) : null}
           <Item onClick={() => (onDownload ? onDownload(node) : downloadFile(node.id))}>{t("download")}</Item>
@@ -64,7 +64,7 @@ export function DriveNodeActions({
       {canWrite ? (
         <Item onClick={() => { onField(node.name); onDialog({ kind: "rename", node }); }}>{t("rename")}</Item>
       ) : null}
-      {isOwner ? (
+      {isOwner && !node.protected && !node.sealed && !node.inVault ? (
         <Item onClick={() => { onField(""); onDialog({ kind: "share", node }); }}>{t("share")}</Item>
       ) : null}
       {node.kind === "folder" && isOwner && !isDriveRoot && !node.locked ? (

@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const payload = await verifyOfficeToken(token);
     if (payload.purpose !== "file" || typeof payload.nodeId !== "string") return json({ error: "forbidden" }, 403);
     const node = await getNode(payload.nodeId);
-    if (!node || node.kind !== "file") return json({ error: "not_found" }, 404);
+    if (!node || node.kind !== "file" || node.contentSealed) return json({ error: "not_found" }, 404);
     const key = await fileKeyOf(node);
     const iterator = decryptFile(blobPath(node.id), key);
     const stream = new ReadableStream({

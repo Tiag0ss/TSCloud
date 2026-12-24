@@ -1,5 +1,6 @@
 import { blobPath, decryptFile } from "@/lib/crypto";
 import { fileKeyOf } from "@/lib/nodes";
+import { vaultIdOf } from "@/lib/vault";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { json } from "@/lib/http";
 
@@ -23,12 +24,14 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     },
   });
   const download = new URL(request.url).searchParams.get("download") === "1";
+  const vaultId = access.node.contentSealed ? await vaultIdOf(access.node) : null;
   return new Response(stream, {
     headers: {
-      "content-type": access.node.mime,
-      "content-length": String(access.node.size),
+      "content-type": access.node.contentSealed ? "application/octet-stream" : access.node.mime,
+      ...(access.node.contentSealed ? {} : { "content-length": String(access.node.size) }),
       "content-disposition": `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(access.node.name)}`,
       "cache-control": "private, no-store",
+      ...(access.node.contentSealed ? { "x-tscloud-sealed": "1", "x-tscloud-vault": vaultId ?? "" } : {}),
     },
   });
 }

@@ -1,6 +1,7 @@
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { json } from "@/lib/http";
 import { isOfficeName } from "@/lib/nodes";
+import { inVault } from "@/lib/vault";
 import { editorConfig, officeConfigured, onlyOfficeReachable } from "@/lib/office";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -12,6 +13,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (access.locked || access.node.kind !== "file" || !isOfficeName(access.node.name)) {
     return json({ error: "not_office" }, 400);
   }
+  if (access.node.contentSealed || (await inVault(access.node))) return json({ error: "vault_office" }, 400);
   if (!(await officeConfigured())) return json({ error: "office_unavailable" }, 503);
   const reachable = await onlyOfficeReachable();
   if (!reachable) return json({ error: "office_unavailable" }, 503);

@@ -1,6 +1,7 @@
 import { requireOwnedNode, requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { noteShare } from "@/lib/nodes";
+import { shareBlocked } from "@/lib/vault";
 import { deleteGrant, listIncomingGrants, listOutgoingGrants, upsertGrant } from "@/lib/grants";
 import { readJsonObject, readString } from "@/lib/validate";
 
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
   const access = await requireOwnedNode(auth.user, nodeId);
   if ("error" in access) return access.error;
   if (access.locked) return json({ error: "locked" }, 423);
+  if (await shareBlocked(access.node)) return json({ error: "vault_share" }, 403);
   const grant = await upsertGrant(access.node, username, permission);
   if ("error" in grant) {
     if (grant.error === "missing") return json({ error: "missing" }, 404);

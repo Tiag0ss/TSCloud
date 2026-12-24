@@ -8,6 +8,7 @@ export type FolderTreeNode = {
   name: string;
   locked: boolean;
   protected: boolean;
+  inVault?: boolean;
   color?: string | null;
   icon?: string | null;
   shared?: boolean;

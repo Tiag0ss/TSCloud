@@ -53,7 +53,7 @@ export async function listPublicNodes(user: AuthUser, parentId: string | null) {
         home: true,
       },
       rootId: root.id,
-      children: await Promise.all(children.map((child) => publicNode(user, child, Boolean(child.passwordHash), "owner"))),
+      children: await Promise.all(children.map((child) => publicNode(user, child, Boolean(child.passwordHash || child.vaultVerifier), "owner"))),
     };
   }
   const folderId = parentId || root.id;
@@ -72,7 +72,7 @@ export async function listPublicNodes(user: AuthUser, parentId: string | null) {
     folder: await publicNode(user, access.node, false, access.access),
     rootId: root.id,
     children: await Promise.all(
-      children.map((child) => publicNode(user, child, Boolean(child.passwordHash), access.access)),
+      children.map((child) => publicNode(user, child, Boolean(child.passwordHash || child.vaultVerifier), access.access)),
     ),
   };
 }
@@ -81,6 +81,7 @@ export async function downloadPublicFile(user: AuthUser, id: string, download: b
   const access = await requireAccessibleNode(user, id);
   if ("error" in access) return corsError(access.error);
   if (access.locked || access.node.kind !== "file") return corsJson({ error: "not_file" }, 400);
+  if (access.node.contentSealed) return corsJson({ error: "vault_required" }, 400);
   const key = await fileKeyOf(access.node);
   const iterator = decryptFile(blobPath(access.node.id), key);
   const stream = new ReadableStream({
@@ -119,6 +120,8 @@ export async function uploadPublicFile(user: AuthUser, request: Request, parentI
     const access = await requireAccessibleNode(user, parentId, "write");
     if ("error" in access) return corsError(access.error);
     if (access.locked || access.node.kind !== "folder") return corsJson({ error: "locked" }, 423);
+    const { inVault } = await import("./vault");
+    if (await inVault(access.node)) return corsJson({ error: "vault_required" }, 400);
     ownerId = access.node.ownerId;
     targetParent = parentId;
   }

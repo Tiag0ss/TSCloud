@@ -38,8 +38,8 @@ export async function snapshot(account, since = 0) {
   return res.json();
 }
 
-export async function unlockProtectedFolder(account, folderId, password) {
-  const encryptedPayload = await encryptAuthPayload(account.server, { folderId, password });
+export async function unlockProtectedFolder(account, folderId, password, extra = {}) {
+  const encryptedPayload = await encryptAuthPayload(account.server, { folderId, password, ...extra });
   const res = await api(account, "/api/sync/unlock", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -59,13 +59,23 @@ export async function downloadFile(account, id) {
   const res = await api(account, `/api/files/${id}?download=1`);
   if (res.status === 423) throw new Error("locked");
   if (!res.ok) throw new Error("download");
-  return Buffer.from(await res.arrayBuffer());
+  return {
+    buf: Buffer.from(await res.arrayBuffer()),
+    sealed: res.headers.get("x-tscloud-sealed") === "1",
+    vaultId: res.headers.get("x-tscloud-vault") || "",
+  };
 }
 
-export async function uploadFile(account, rel, buf, baseVersion = 0) {
+export async function uploadFile(account, rel, buf, baseVersion = 0, extra = {}) {
+  const query = new URLSearchParams({ path: rel, baseVersion: String(baseVersion) });
+  if (extra.sealed) {
+    query.set("sealed", "1");
+    query.set("plainSize", String(extra.plainSize ?? buf.length));
+    if (extra.plainSha) query.set("plainSha", extra.plainSha);
+  }
   const res = await api(
     account,
-    `/api/sync/upload?path=${encodeURIComponent(rel)}&baseVersion=${baseVersion}`,
+    `/api/sync/upload?${query.toString()}`,
     { method: "POST", body: buf },
   );
   const data = await res.json().catch(() => ({}));

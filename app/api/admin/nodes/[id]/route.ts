@@ -10,7 +10,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { id } = await context.params;
   const node = await getNode(id);
   if (!node || node.kind !== "folder" || isDriveRoot(node) || node.trashedAt) return json({ error: "not_found" }, 404);
-  if (!node.passwordHash) return json({ error: "not_protected" }, 400);
+  if (!node.passwordHash && !node.vaultVerifier) return json({ error: "not_protected" }, 400);
+  if (node.vaultVerifier) return json({ error: "vault_unrecoverable" }, 403);
   await setFolderPassword(node, null);
   return json({ ok: true });
 }

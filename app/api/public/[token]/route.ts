@@ -87,6 +87,8 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
   if (!unlocked) return json({ error: "password_required", needsPassword: true }, 401);
   const node = await getNode(share.nodeId);
   if (!node || node.trashedAt) return json({ error: "not_found" }, 404);
+  const { shareBlocked } = await import("@/lib/vault");
+  if (await shareBlocked(node) || node.contentSealed) return json({ error: "not_found" }, 404);
   const url = new URL(request.url);
   if (url.searchParams.get("download") === "1" && node.kind === "file") {
     const key = await fileKeyOf(node);
@@ -129,7 +131,7 @@ export async function PUT(request: Request, context: { params: Promise<{ token: 
   const unlocked = await shareUnlocked(request, token, share.passwordHash);
   if (!unlocked) return json({ error: "password_required" }, 401);
   const node = await getNode(share.nodeId);
-  if (!node || node.trashedAt || node.kind !== "file") return json({ error: "not_file" }, 400);
+  if (!node || node.trashedAt || node.kind !== "file" || node.contentSealed) return json({ error: "not_file" }, 400);
   if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
   try {
     const text = await readLimitedText(request);

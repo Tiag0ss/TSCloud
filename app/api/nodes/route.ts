@@ -6,12 +6,11 @@ import {
   isDriveRoot,
   listChildren,
   listTopLevel,
-  lockFolderUnlocks,
-  lockUnlocksOutside,
   toPublic,
 } from "@/lib/nodes";
 import { fillFolderSizes } from "@/lib/folderSize";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
+import { inVault } from "@/lib/vault";
 import { findUserById } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
@@ -42,14 +41,14 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const root = await ensureRoot(auth.user.id);
   if (url.searchParams.get("home") === "1" || url.searchParams.get("parentId") === HOME_ID) {
-    await lockFolderUnlocks(auth.user.sessionId);
     const children = await listTopLevel(auth.user.id);
     const listed = children.map((child) => ({
-      ...toPublic(child, Boolean(child.passwordHash)),
+      ...toPublic(child, Boolean(child.passwordHash || child.vaultVerifier)),
       access: "owner" as const,
       shared: false,
       ownerName: null,
       root: isDriveRoot(child),
+      inVault: Boolean(child.passwordHash || child.vaultVerifier),
     }));
     await fillFolderSizes(auth.user.sessionId, listed);
     return json({
@@ -59,26 +58,25 @@ export async function GET(request: Request) {
     });
   }
   const parentId = url.searchParams.get("parentId") || root.id;
-  const access = await requireAccessibleNode(auth.user, parentId);
-  if ("error" in access) return access.error;
-  await lockUnlocksOutside(auth.user.sessionId, access.node);
   const locked = await requireAccessibleNode(auth.user, parentId);
   if ("error" in locked) return locked.error;
   const owner = locked.node.ownerId === auth.user.id ? null : await findUserById(locked.node.ownerId);
   const shared = locked.access !== "owner";
+  const vault = await inVault(locked.node);
   if (locked.locked) {
     return json({
-      folder: { ...toPublic(locked.node, true), access: locked.access, shared, ownerName: owner?.username ?? null },
+      folder: { ...toPublic(locked.node, true), access: locked.access, shared, ownerName: owner?.username ?? null, inVault: vault },
       rootId: root.id,
       children: [],
     });
   }
   const children = await listChildren(locked.node.ownerId, parentId);
   const listed = children.map((child) => ({
-    ...toPublic(child, Boolean(child.passwordHash)),
+    ...toPublic(child, Boolean(child.passwordHash || child.vaultVerifier)),
     access: locked.access,
     shared,
     ownerName: owner?.username ?? null,
+    inVault: vault || Boolean(child.passwordHash || child.vaultVerifier),
   }));
   await fillFolderSizes(auth.user.sessionId, listed);
   return json({
@@ -88,6 +86,7 @@ export async function GET(request: Request) {
       shared,
       ownerName: owner?.username ?? null,
       root: isDriveRoot(locked.node),
+      inVault: vault,
     },
     rootId: root.id,
     children: listed,

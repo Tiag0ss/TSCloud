@@ -2,6 +2,7 @@ import { badName, json, refuseCrossSite } from "@/lib/http";
 import { conflictName, findChild, getNode, mimeFor, toPublic, writeFileNode } from "@/lib/nodes";
 import { requireUser } from "@/lib/guard";
 import { ensureSyncFolders, parentSyncable } from "@/lib/sync";
+import { inVault } from "@/lib/vault";
 import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
 
@@ -27,6 +28,11 @@ export async function POST(request: Request) {
   }
   const parent = await getNode(parentId);
   if (!parent || !(await parentSyncable(parent, auth.user.sessionId))) return json({ error: "locked" }, 423);
+  const vault = await inVault(parent);
+  const sealed = url.searchParams.get("sealed") === "1";
+  if (vault && !sealed) return json({ error: "vault_required" }, 400);
+  const plainSize = Number(url.searchParams.get("plainSize") || "");
+  const plainSha = url.searchParams.get("plainSha");
   const existing = await findChild(auth.user.id, parentId, name);
   if (existing && existing.kind !== "file") return json({ error: "exists" }, 409);
   try {
@@ -38,6 +44,9 @@ export async function POST(request: Request) {
         name: copy,
         mime: mimeFor(copy),
         source: limitedBody(request),
+        contentSealed: sealed,
+        plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
+        plainSha: sealed ? plainSha : null,
       });
       return json({ conflict: true, node: toPublic(node, false), kept: toPublic(existing, false) });
     }
@@ -48,6 +57,9 @@ export async function POST(request: Request) {
       mime: mimeFor(name),
       source: limitedBody(request),
       existing,
+      contentSealed: sealed,
+      plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
+      plainSha: sealed ? plainSha : null,
     });
     const fresh = await getNode(node.id);
     return json({ conflict: false, node: fresh ? toPublic(fresh, false) : null });

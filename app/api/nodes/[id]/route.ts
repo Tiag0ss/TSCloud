@@ -6,28 +6,18 @@ import {
   moveNode,
   readFileBytes,
   renameNode,
-  setFolderPassword,
   setFolderStyle,
   toPublic,
   unlockFolder,
+  unlockVaultFolder,
   isDriveRoot,
 } from "@/lib/nodes";
 import { isFolderColor, isFolderIcon } from "@/lib/folderStyle";
 import { trashNode } from "@/lib/trash";
-import { grantRootFor, requireAccessibleNode, requireOwnedNode, requireUser } from "@/lib/guard";
+import { grantRootFor, requireAccessibleNode, requireUser } from "@/lib/guard";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
-import { MAX_PASSWORD_LENGTH } from "@/lib/config";
-import { verifyPassword } from "@/lib/password";
-import { consumeSecondFactor, totpEnabled } from "@/lib/twoFactor";
-import { findUserById } from "@/lib/users";
 import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { readJsonObject, readString } from "@/lib/validate";
-
-function folderPasswordOk(value: string | null | undefined) {
-  if (value === null) return true;
-  if (value === undefined) return false;
-  return value.length >= 8 && value.length <= MAX_PASSWORD_LENGTH;
-}
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await requireUser(request);
@@ -47,7 +37,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const raw = await readJsonObject(request);
   if (!raw) return json({ error: "invalid" }, 400);
   let body = raw;
-  if (raw.encryptedPayload || typeof raw.unlock === "string" || "password" in raw) {
+  if (raw.encryptedPayload || typeof raw.unlock === "string" || typeof raw.unlockAuth === "string" || "password" in raw) {
     try {
       body = readEncryptedAuthBody(raw);
     } catch {
@@ -55,13 +45,28 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
   }
   const unlock = readString(body.unlock);
+  const unlockAuth = readString(body.unlockAuth);
   const name = readString(body.name);
   const moving = "parentId" in body;
-  const password = body.password === null ? null : readString(body.password);
+  if (typeof unlockAuth === "string") {
+    const access = await requireAccessibleNode(auth.user, id);
+    if ("error" in access) return access.error;
+    if (access.node.kind !== "folder") return json({ error: "not_folder" }, 400);
+    const attemptKey = `${clientAddress(request)}:folder:${access.node.id}`;
+    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
+    const ok = await unlockVaultFolder(auth.user.sessionId, access.node, unlockAuth);
+    if (!ok) {
+      await noteFailure(attemptKey);
+      return json({ error: "bad_password" }, 403);
+    }
+    await clearFailures(attemptKey);
+    return json({ ok: true });
+  }
   if (typeof unlock === "string") {
     const access = await requireAccessibleNode(auth.user, id);
     if ("error" in access) return access.error;
     if (access.node.kind !== "folder") return json({ error: "not_folder" }, 400);
+    if (access.node.vaultVerifier) return json({ error: "vault_required" }, 400);
     const attemptKey = `${clientAddress(request)}:folder:${access.node.id}`;
     if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
     const ok = await unlockFolder(auth.user.sessionId, access.node, unlock);
@@ -73,56 +78,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return json({ ok: true });
   }
   if ("password" in body) {
-    const owned = await requireOwnedNode(auth.user, id);
-    if ("error" in owned) return owned.error;
-    if (owned.node.kind !== "folder" || isDriveRoot(owned.node)) return json({ error: "not_folder" }, 400);
-    if (password === undefined && body.password !== null) return json({ error: "invalid" }, 400);
-    const nextPassword = password ?? null;
-    const currentFolderPassword = readString(body.currentPassword) ?? "";
-    const accountPassword = readString(body.accountPassword);
-    const totpCode = readString(body.totp) ?? readString(body.code) ?? "";
-    const attemptKey = `${clientAddress(request)}:folder-pwd:${owned.node.id}`;
-    if (await tooManyAttempts(attemptKey)) return json({ error: "too_many" }, 429);
-
-    if (typeof accountPassword === "string") {
-      if (!(await totpEnabled(auth.user.id))) return json({ error: "needs_admin" }, 403);
-      if (!folderPasswordOk(nextPassword)) return json({ error: "short_password" }, 400);
-      const record = await findUserById(auth.user.id);
-      if (!record || !(await verifyPassword(accountPassword, record.passwordHash))) {
-        await noteFailure(attemptKey);
-        return json({ error: "credentials" }, 401);
-      }
-      if (!(await consumeSecondFactor(auth.user.id, totpCode))) {
-        await noteFailure(attemptKey);
-        return json({ error: "totp" }, 401);
-      }
-      await clearFailures(attemptKey);
-      await setFolderPassword(owned.node, nextPassword);
-      const fresh = await getNode(owned.node.id);
-      if (fresh && nextPassword) await unlockFolder(auth.user.sessionId, fresh, nextPassword);
-      return json({ ok: true });
-    }
-
-    if (!folderPasswordOk(nextPassword)) return json({ error: "short_password" }, 400);
-
-    if (owned.node.passwordHash) {
-      if (!currentFolderPassword) {
-        if (owned.locked) return json({ error: "locked" }, 423);
-        return json({ error: "current_required" }, 400);
-      }
-      if (!(await verifyPassword(currentFolderPassword, owned.node.passwordHash))) {
-        await noteFailure(attemptKey);
-        return json({ error: "bad_password" }, 403);
-      }
-    } else if (owned.locked) {
-      return json({ error: "locked" }, 423);
-    }
-
-    await clearFailures(attemptKey);
-    await setFolderPassword(owned.node, nextPassword);
-    const fresh = await getNode(owned.node.id);
-    if (fresh && nextPassword) await unlockFolder(auth.user.sessionId, fresh, nextPassword);
-    return json({ ok: true });
+    return json({ error: "vault_required" }, 400);
   }
   if ("color" in body || "icon" in body) {
     const access = await requireAccessibleNode(auth.user, id, "write");
@@ -171,6 +127,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       }
       if (access.node.parentId !== null) {
         if (await findChild(access.node.ownerId, null, access.node.name)) return json({ error: "exists" }, 409);
+        const { inVault } = await import("@/lib/vault");
+        if (await inVault(access.node)) return json({ error: "vault_move" }, 400);
         await moveNode(access.node, null);
       }
     } else if (destId) {
@@ -184,6 +142,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       }
       if (dest.node.id !== access.node.parentId) {
         if (await findChild(access.node.ownerId, dest.node.id, access.node.name)) return json({ error: "exists" }, 409);
+        const { inVault } = await import("@/lib/vault");
+        if ((await inVault(access.node)) !== (await inVault(dest.node))) return json({ error: "vault_move" }, 400);
         await moveNode(access.node, dest.node.id);
       }
     }

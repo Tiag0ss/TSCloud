@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import type { AdminUserRow } from "@/app/admin/_components/AdminUsersTable";
 import { useI18n } from "@/lib/i18n/provider";
 
-type ProtectedFolder = { id: string; name: string; path: string };
+type ProtectedFolder = { id: string; name: string; path: string; vault?: boolean };
 
 export function AdminProtectedFolders({
   user,
@@ -63,24 +63,28 @@ export function AdminProtectedFolders({
                 <p className="truncate font-medium">{folder.name}</p>
                 <p className="truncate text-xs text-muted-foreground">{folder.path}</p>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busyId === folder.id}
-                onClick={async () => {
-                  setBusyId(folder.id);
-                  setStatus("");
-                  const res = await fetch(`/api/admin/nodes/${folder.id}`, { method: "PATCH" });
-                  setBusyId("");
-                  if (!res.ok) {
-                    setStatus(t("error"));
-                    return;
-                  }
-                  setFolders((prev) => (prev ?? []).filter((item) => item.id !== folder.id));
-                }}
-              >
-                {t("resetFolderPassword")}
-              </Button>
+              {folder.vault ? (
+                <p className="max-w-40 text-right text-xs text-muted-foreground">{t("vaultUnrecoverable")}</p>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busyId === folder.id}
+                  onClick={async () => {
+                    setBusyId(folder.id);
+                    setStatus("");
+                    const res = await fetch(`/api/admin/nodes/${folder.id}`, { method: "PATCH" });
+                    setBusyId("");
+                    if (!res.ok) {
+                      setStatus(t("error"));
+                      return;
+                    }
+                    setFolders((prev) => (prev ?? []).filter((item) => item.id !== folder.id));
+                  }}
+                >
+                  {t("resetFolderPassword")}
+                </Button>
+              )}
             </li>
           ))}
         </ul>

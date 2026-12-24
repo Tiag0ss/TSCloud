@@ -42,11 +42,19 @@ export type NodeRow = {
   contentSha: string | null;
   wrappedKey: string | null;
   passwordHash: string | null;
+  vaultSalt: string | null;
+  vaultVerifier: string | null;
+  vaultCheck: string | null;
+  contentSealed: boolean;
   color: string | null;
   icon: string | null;
   updatedAt: string;
   trashedAt: string | null;
 };
+
+export function folderProtected(node: Pick<NodeRow, "passwordHash" | "vaultVerifier">) {
+  return Boolean(node.passwordHash || node.vaultVerifier);
+}
 
 export type PublicNode = {
   id: string;
@@ -59,6 +67,7 @@ export type PublicNode = {
   updatedAt: string;
   locked: boolean;
   protected: boolean;
+  sealed: boolean;
   color: string | null;
   icon: string | null;
 };
@@ -76,6 +85,10 @@ async function mapRow(row: RowDataPacket): Promise<NodeRow> {
     contentSha: row.content_sha,
     wrappedKey: row.wrapped_key,
     passwordHash: row.password_hash,
+    vaultSalt: row.vault_salt ?? null,
+    vaultVerifier: row.vault_verifier ?? null,
+    vaultCheck: row.vault_check ?? null,
+    contentSealed: Boolean(row.content_sealed),
     color: row.folder_color ?? null,
     icon: row.folder_icon ?? null,
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -132,18 +145,21 @@ export async function isUnlocked(sessionId: string, folderId: string) {
   );
   if (rows.length > 0) return true;
   const deviceRows = await query<RowDataPacket[]>(
-    `SELECT d.password_hash AS stored_hash, n.password_hash AS folder_hash
+    `SELECT d.password_hash AS stored_hash, COALESCE(n.vault_verifier, n.password_hash) AS folder_hash
      FROM device_unlocks d
      JOIN nodes n ON n.id = d.folder_id
      WHERE d.device_id = ? AND d.folder_id = ?`,
     [sessionId, folderId],
   );
   const row = deviceRows[0];
-  return Boolean(row?.folder_hash) && row.stored_hash === row.folder_hash;
+  const current = row?.folder_hash;
+  return Boolean(current) && row.stored_hash === current;
 }
 
 export async function unlockDeviceFolder(deviceId: string, folder: NodeRow, password: string) {
-  if (!folder.passwordHash) return true;
+  if (!folderProtected(folder)) return true;
+  if (folder.vaultVerifier) return false;
+  if (!folder.passwordHash) return false;
   const ok = await verifyPassword(password, folder.passwordHash);
   if (!ok) return false;
   await execute(
@@ -155,14 +171,41 @@ export async function unlockDeviceFolder(deviceId: string, folder: NodeRow, pass
   return true;
 }
 
+export async function unlockDeviceVault(deviceId: string, folder: NodeRow, authKeyHex: string) {
+  if (!folder.vaultVerifier) return false;
+  const { vaultAuthMatches } = await import("./vault");
+  if (!vaultAuthMatches(authKeyHex, folder.vaultVerifier)) return false;
+  await execute(
+    `INSERT INTO device_unlocks (device_id, folder_id, password_hash)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash)`,
+    [deviceId, folder.id, folder.vaultVerifier],
+  );
+  return true;
+}
+
 export async function lockDeviceFolder(deviceId: string, folderId: string) {
   await execute("DELETE FROM device_unlocks WHERE device_id = ? AND folder_id = ?", [deviceId, folderId]);
 }
 
 export async function unlockFolder(sessionId: string, folder: NodeRow, password: string) {
-  if (!folder.passwordHash) return true;
+  if (!folderProtected(folder)) return true;
+  if (folder.vaultVerifier || !folder.passwordHash) return false;
   const ok = await verifyPassword(password, folder.passwordHash);
   if (!ok) return false;
+  await execute(
+    `INSERT INTO folder_unlocks (session_id, folder_id, expires_at)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))
+     ON DUPLICATE KEY UPDATE expires_at = DATE_ADD(NOW(), INTERVAL ? MINUTE)`,
+    [sessionId, folder.id, FOLDER_UNLOCK_IDLE_MINUTES, FOLDER_UNLOCK_IDLE_MINUTES],
+  );
+  return true;
+}
+
+export async function unlockVaultFolder(sessionId: string, folder: NodeRow, authKeyHex: string) {
+  if (!folder.vaultVerifier) return false;
+  const { vaultAuthMatches } = await import("./vault");
+  if (!vaultAuthMatches(authKeyHex, folder.vaultVerifier)) return false;
   await execute(
     `INSERT INTO folder_unlocks (session_id, folder_id, expires_at)
      VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))
@@ -206,7 +249,7 @@ export async function lockUnlocksOutside(sessionId: string, node: NodeRow) {
 export async function ancestorLocked(sessionId: string, node: NodeRow) {
   let current: NodeRow | null = node;
   while (current) {
-    if (current.kind === "folder" && current.passwordHash && !(await isUnlocked(sessionId, current.id))) {
+    if (current.kind === "folder" && folderProtected(current) && !(await isUnlocked(sessionId, current.id))) {
       return current;
     }
     if (!current.parentId) break;
@@ -239,7 +282,8 @@ export function toPublic(node: NodeRow, locked: boolean): PublicNode {
     version: node.version,
     updatedAt: node.updatedAt,
     locked,
-    protected: Boolean(node.passwordHash),
+    protected: folderProtected(node),
+    sealed: node.contentSealed,
     color: node.kind === "folder" ? node.color : null,
     icon: node.kind === "folder" ? node.icon : null,
   };
@@ -327,17 +371,18 @@ export async function setFolderPassword(folder: NodeRow, password: string | null
 export async function listProtectedFolders(ownerId: string) {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    `SELECT id, parent_id, name_enc FROM nodes
-     WHERE owner_id = ? AND kind = 'folder' AND password_hash IS NOT NULL AND trashed_at IS NULL
+    `SELECT id, parent_id, name_enc, vault_verifier FROM nodes
+     WHERE owner_id = ? AND kind = 'folder' AND (password_hash IS NOT NULL OR vault_verifier IS NOT NULL) AND trashed_at IS NULL
      ORDER BY updated_at DESC`,
     [ownerId],
   );
-  const byId = new Map<string, { id: string; parentId: string | null; name: string }>();
+  const byId = new Map<string, { id: string; parentId: string | null; name: string; vault: boolean }>();
   for (const row of rows) {
     byId.set(row.id as string, {
       id: row.id as string,
       parentId: (row.parent_id as string | null) ?? null,
       name: await decryptText(row.name_enc as string),
+      vault: Boolean(row.vault_verifier),
     });
   }
   const all = await query<RowDataPacket[]>(
@@ -362,7 +407,7 @@ export async function listProtectedFolders(ownerId: string) {
     }
     return parts.join(" / ") || "/";
   }
-  return [...byId.values()].map((item) => ({ id: item.id, name: item.name, path: pathFor(item.id) }));
+  return [...byId.values()].map((item) => ({ id: item.id, name: item.name, path: pathFor(item.id), vault: item.vault }));
 }
 
 export async function renameNode(node: NodeRow, name: string) {
@@ -430,6 +475,9 @@ export async function writeFileNode(opts: {
   mime: string;
   source: AsyncIterable<Uint8Array>;
   existing?: NodeRow | null;
+  contentSealed?: boolean;
+  plainSize?: number;
+  plainSha?: string | null;
 }) {
   await ensureDataDir();
   const fileKey = newFileKey();
@@ -454,16 +502,19 @@ export async function writeFileNode(opts: {
     throw error;
   }
   const wrapped = await wrapKey(fileKey);
+  const sealed = Boolean(opts.contentSealed);
+  const size = sealed && typeof opts.plainSize === "number" ? opts.plainSize : written.size;
+  const sha = sealed && opts.plainSha ? opts.plainSha : written.sha256;
   if (opts.existing) {
     await execute(
-      `UPDATE nodes SET mime = ?, size = ?, version = version + 1, content_sha = ?, wrapped_key = ?, updated_at = NOW()
+      `UPDATE nodes SET mime = ?, size = ?, version = version + 1, content_sha = ?, wrapped_key = ?, content_sealed = ?, updated_at = NOW()
        WHERE id = ?`,
-      [opts.mime, written.size, written.sha256, wrapped, id],
+      [opts.mime, size, sha, wrapped, sealed ? 1 : 0, id],
     );
   } else {
     await execute(
-      `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, mime, size, version, content_sha, wrapped_key, updated_at)
-       VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 1, ?, ?, NOW())`,
+      `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, mime, size, version, content_sha, wrapped_key, content_sealed, updated_at)
+       VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 1, ?, ?, ?, NOW())`,
       [
         id,
         opts.ownerId,
@@ -471,9 +522,10 @@ export async function writeFileNode(opts: {
         await encryptText(opts.name),
         await nameHash(opts.parentId, opts.name),
         opts.mime,
-        written.size,
-        written.sha256,
+        size,
+        sha,
         wrapped,
+        sealed ? 1 : 0,
       ],
     );
   }

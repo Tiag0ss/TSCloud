@@ -5,6 +5,7 @@ import net from "node:net";
 import path from "node:path";
 import { deleteNode, downloadFile, makeFolder, renameNode, snapshot, uploadFile } from "./api.mjs";
 import { cacheRoot, normalizeRel, underSkipped } from "./paths.mjs";
+import { openRemoteFile, sealLocalFile } from "./vaultSession.mjs";
 
 function sha(buf) {
   return createHash("sha256").update(buf).digest("hex");
@@ -87,6 +88,7 @@ export function createDrive(account, onSync = () => {}) {
   const state = {
     nodes: new Map(),
     skipped: [],
+    protected: [],
     rootId: null,
     cache: new Map(),
     dirty: new Set(),
@@ -98,6 +100,7 @@ export function createDrive(account, onSync = () => {}) {
     for (const node of snap.nodes || []) nodes.set(node.path, node);
     state.nodes = nodes;
     state.skipped = (snap.skipped || []).map((item) => item.path).filter(Boolean);
+    state.protected = Array.isArray(snap.protected) ? snap.protected : [];
     state.rootId = snap.rootId;
   }
 
@@ -128,7 +131,8 @@ export function createDrive(account, onSync = () => {}) {
       state.cache.set(rel, { version: node.version, buf });
       return buf;
     }
-    const buf = await downloadFile(account, node.id);
+    const downloaded = await downloadFile(account, node.id);
+    const buf = openRemoteFile(account.id, state.protected, rel, downloaded);
     await writeCache(rel, buf);
     state.cache.set(rel, { version: node.version, buf });
     if (announce) onSync({ action: "download", path: rel });
@@ -139,7 +143,8 @@ export function createDrive(account, onSync = () => {}) {
     if (!state.dirty.has(rel)) return;
     const buf = await readFile(cachePath(rel));
     const node = state.nodes.get(rel);
-    const data = await uploadFile(account, rel, buf, node?.version ?? 0);
+    const sealed = sealLocalFile(account.id, state.protected, rel, buf);
+    const data = await uploadFile(account, rel, sealed.buf, node?.version ?? 0, sealed.extra);
     state.dirty.delete(rel);
     onSync({ action: "upload", path: rel });
     await refresh();
