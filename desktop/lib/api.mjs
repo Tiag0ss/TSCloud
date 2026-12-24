@@ -35,7 +35,9 @@ export async function api(account, pathname, init = {}) {
 export async function snapshot(account, since = 0) {
   const res = await api(account, `/api/sync?since=${since}`);
   if (!res.ok) throw new Error("sync");
-  return res.json();
+  const snap = await res.json();
+  const { revealSnapshot } = await import("./vaultSession.mjs");
+  return revealSnapshot(account, snap);
 }
 
 export async function unlockProtectedFolder(account, folderId, password, extra = {}) {
@@ -68,6 +70,12 @@ export async function downloadFile(account, id) {
 
 export async function uploadFile(account, rel, buf, baseVersion = 0, extra = {}) {
   const query = new URLSearchParams({ path: rel, baseVersion: String(baseVersion) });
+  if (extra.parentId) query.set("parentId", extra.parentId);
+  if (extra.sealedName) {
+    query.set("sealedName", extra.sealedName);
+    query.set("nameHash", extra.nameHash);
+    if (extra.mime) query.set("mime", extra.mime);
+  }
   if (extra.sealed) {
     query.set("sealed", "1");
     query.set("plainSize", String(extra.plainSize ?? buf.length));
@@ -84,8 +92,15 @@ export async function uploadFile(account, rel, buf, baseVersion = 0, extra = {})
   return data;
 }
 
-export async function makeFolder(account, rel) {
-  const res = await api(account, `/api/sync/mkdir?path=${encodeURIComponent(rel)}`, { method: "POST" });
+export async function makeFolder(account, rel, extra = {}) {
+  const query = extra.parentId
+    ? new URLSearchParams({
+        parentId: extra.parentId,
+        sealedName: extra.sealedName,
+        nameHash: extra.nameHash,
+      })
+    : new URLSearchParams({ path: rel });
+  const res = await api(account, `/api/sync/mkdir?${query.toString()}`, { method: "POST" });
   if (res.status === 423) throw new Error("locked");
   if (!res.ok) throw new Error("mkdir");
   return res.json();
@@ -97,8 +112,8 @@ export async function deleteNode(account, id) {
   if (!res.ok && res.status !== 404) throw new Error("delete");
 }
 
-export async function renameNode(account, id, name, parentId) {
-  const body = {};
+export async function renameNode(account, id, name, parentId, extra = {}) {
+  const body = { ...extra };
   if (name) body.name = name;
   if (parentId) body.parentId = parentId;
   const res = await api(account, `/api/nodes/${id}`, {

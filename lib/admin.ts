@@ -1,4 +1,5 @@
 import type { RowDataPacket } from "mysql2";
+import { SESSION_IDLE_MINUTES } from "./config";
 import { nameHash } from "./crypto";
 import { query } from "./db";
 import { migrate } from "./schema";
@@ -55,8 +56,9 @@ export async function adminOverview() {
     ),
     query<RowDataPacket[]>(
       `SELECT
-         (SELECT COUNT(*) FROM sessions WHERE expires_at > NOW()) AS sessions,
+         (SELECT COUNT(*) FROM sessions WHERE expires_at > NOW() AND last_seen_at IS NOT NULL AND last_seen_at > DATE_SUB(NOW(), INTERVAL ? MINUTE)) AS sessions,
          (SELECT COUNT(*) FROM devices) AS devices`,
+      [SESSION_IDLE_MINUTES],
     ),
     query<RowDataPacket[]>(
       "SELECT COUNT(*) AS activityDay FROM activity WHERE created_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)",

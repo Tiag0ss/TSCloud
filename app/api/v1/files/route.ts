@@ -2,8 +2,8 @@ import { corsJson, corsOptions } from "@/lib/cors";
 import { requireOauth } from "@/lib/guard";
 import { uploadPublicBlob, uploadPublicFile } from "@/lib/publicFiles";
 
-export async function OPTIONS() {
-  return corsOptions();
+export async function OPTIONS(request: Request) {
+  return corsOptions(request);
 }
 
 export async function POST(request: Request) {
@@ -15,9 +15,9 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const file = form.get("file");
     const parentId = String(form.get("parentId") ?? url.searchParams.get("parentId") ?? "");
-    if (!(file instanceof File)) return corsJson({ error: "invalid" }, 400);
+    if (!(file instanceof File)) return corsJson(request, { error: "invalid" }, 400);
     const name = String(form.get("name") ?? file.name).trim();
-    return uploadPublicBlob(auth.user, parentId, name, file);
+    return uploadPublicBlob(auth.user, request, parentId, name, file);
   }
   const name = url.searchParams.get("name")?.trim() ?? "";
   const parentId = url.searchParams.get("parentId") ?? "";

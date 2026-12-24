@@ -68,7 +68,7 @@ export function DriveListingRow({
   onPurge?: (node: NodeItem) => void;
 }) {
   const { t, locale } = useI18n();
-  const label = node.root || (!node.parentId && !node.name) ? t("root") : node.name;
+  const label = node.root || (!node.parentId && !node.name && !node.nameSealed) ? t("root") : node.name;
   const owner = node.ownerName || username;
   const actions = {
     node,

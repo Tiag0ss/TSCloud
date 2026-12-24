@@ -31,7 +31,7 @@ export async function publicNode(user: AuthUser, node: NodeRow, locked: boolean,
   };
 }
 
-export async function listPublicNodes(user: AuthUser, parentId: string | null) {
+export async function listPublicNodes(user: AuthUser, request: Request, parentId: string | null) {
   const root = await ensureRoot(user.id);
   if (parentId === "home") {
     const children = await listTopLevel(user.id);
@@ -58,8 +58,8 @@ export async function listPublicNodes(user: AuthUser, parentId: string | null) {
   }
   const folderId = parentId || root.id;
   const access = await requireAccessibleNode(user, folderId);
-  if ("error" in access) return { error: corsError(access.error) };
-  if (access.node.kind !== "folder") return { error: corsJson({ error: "not_folder" }, 400) };
+  if ("error" in access) return { error: await corsError(request, access.error) };
+  if (access.node.kind !== "folder") return { error: await corsJson(request, { error: "not_folder" }, 400) };
   if (access.locked) {
     return {
       folder: await publicNode(user, access.node, true, access.access),
@@ -77,11 +77,11 @@ export async function listPublicNodes(user: AuthUser, parentId: string | null) {
   };
 }
 
-export async function downloadPublicFile(user: AuthUser, id: string, download: boolean) {
+export async function downloadPublicFile(user: AuthUser, request: Request, id: string, download: boolean) {
   const access = await requireAccessibleNode(user, id);
-  if ("error" in access) return corsError(access.error);
-  if (access.locked || access.node.kind !== "file") return corsJson({ error: "not_file" }, 400);
-  if (access.node.contentSealed) return corsJson({ error: "vault_required" }, 400);
+  if ("error" in access) return corsError(request, access.error);
+  if (access.locked || access.node.kind !== "file") return corsJson(request, { error: "not_file" }, 400);
+  if (access.node.contentSealed) return corsJson(request, { error: "vault_required" }, 400);
   const key = await fileKeyOf(access.node);
   const iterator = decryptFile(blobPath(access.node.id), key);
   const stream = new ReadableStream({
@@ -95,6 +95,7 @@ export async function downloadPublicFile(user: AuthUser, id: string, download: b
     },
   });
   return withCors(
+    request,
     new Response(stream, {
       headers: {
         "content-type": access.node.mime,
@@ -107,26 +108,26 @@ export async function downloadPublicFile(user: AuthUser, id: string, download: b
 }
 
 export async function uploadPublicFile(user: AuthUser, request: Request, parentId: string, name: string) {
-  if (badName(name)) return corsJson({ error: "bad_name" }, 400);
-  if (contentLengthTooLarge(request)) return corsJson({ error: "too_large" }, 413);
+  if (badName(name)) return corsJson(request, { error: "bad_name" }, 400);
+  if (contentLengthTooLarge(request)) return corsJson(request, { error: "too_large" }, 413);
   const root = await ensureRoot(user.id);
   let ownerId = user.id;
   let targetParent: string | null = parentId;
   if (parentId === "home") {
-    return corsJson({ error: "folder_only" }, 400);
+    return corsJson(request, { error: "folder_only" }, 400);
   } else if (!parentId || parentId === root.id) {
     targetParent = root.id;
   } else {
     const access = await requireAccessibleNode(user, parentId, "write");
-    if ("error" in access) return corsError(access.error);
-    if (access.locked || access.node.kind !== "folder") return corsJson({ error: "locked" }, 423);
+    if ("error" in access) return corsError(request, access.error);
+    if (access.locked || access.node.kind !== "folder") return corsJson(request, { error: "locked" }, 423);
     const { inVault } = await import("./vault");
-    if (await inVault(access.node)) return corsJson({ error: "vault_required" }, 400);
+    if (await inVault(access.node)) return corsJson(request, { error: "vault_required" }, 400);
     ownerId = access.node.ownerId;
     targetParent = parentId;
   }
   const existing = await findChild(ownerId, targetParent, name);
-  if (existing && existing.kind !== "file") return corsJson({ error: "exists" }, 409);
+  if (existing && existing.kind !== "file") return corsJson(request, { error: "exists" }, 409);
   try {
     const node = await writeFileNode({
       ownerId,
@@ -136,19 +137,19 @@ export async function uploadPublicFile(user: AuthUser, request: Request, parentI
       source: limitedBody(request),
       existing,
     });
-    return corsJson({ node: toPublic(node, false) });
+    return corsJson(request, { node: toPublic(node, false) });
   } catch (error) {
     if (error instanceof UploadTooLarge || (error instanceof Error && error.message === "too_large")) {
-      return corsJson({ error: "too_large" }, 413);
+      return corsJson(request, { error: "too_large" }, 413);
     }
-    if (error instanceof QuotaExceeded) return corsJson({ error: "quota" }, 413);
+    if (error instanceof QuotaExceeded) return corsJson(request, { error: "quota" }, 413);
     throw error;
   }
 }
 
-export async function uploadPublicBlob(user: AuthUser, parentId: string, name: string, file: File) {
-  if (file.size > MAX_UPLOAD_BYTES) return corsJson({ error: "too_large" }, 413);
+export async function uploadPublicBlob(user: AuthUser, request: Request, parentId: string, name: string, file: File) {
+  if (file.size > MAX_UPLOAD_BYTES) return corsJson(request, { error: "too_large" }, 413);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const request = new Request("http://local/upload", { method: "POST", body: bytes });
-  return uploadPublicFile(user, request, parentId, name);
+  const upload = new Request("http://local/upload", { method: "POST", body: bytes, headers: request.headers });
+  return uploadPublicFile(user, upload, parentId, name);
 }

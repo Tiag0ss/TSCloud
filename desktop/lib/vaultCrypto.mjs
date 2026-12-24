@@ -1,4 +1,4 @@
-import { createDecipheriv, createHash, pbkdf2 as pbkdf2Cb, randomBytes, createCipheriv } from "node:crypto";
+import { createDecipheriv, createHash, createHmac, pbkdf2 as pbkdf2Cb, randomBytes, createCipheriv } from "node:crypto";
 import { promisify } from "node:util";
 
 const pbkdf2 = promisify(pbkdf2Cb);
@@ -37,4 +37,18 @@ export async function vaultCheckMatches(encKey, check) {
 
 export function sha256Hex(buf) {
   return createHash("sha256").update(buf).digest("hex");
+}
+
+export function vaultNameHash(encKey, parentId, name) {
+  return createHmac("sha256", encKey)
+    .update(`${parentId ?? "root"}\0${String(name).normalize("NFC").toLocaleLowerCase("pt-PT")}`)
+    .digest("hex");
+}
+
+export function sealVaultName(encKey, name) {
+  return sealVaultBytes(encKey, Buffer.from(String(name), "utf8")).toString("base64");
+}
+
+export function openVaultName(encKey, sealed) {
+  return openVaultBytes(encKey, Buffer.from(sealed, "base64")).toString("utf8");
 }

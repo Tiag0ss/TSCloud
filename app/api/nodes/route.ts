@@ -11,6 +11,7 @@ import {
 import { fillFolderSizes } from "@/lib/folderSize";
 import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { inVault } from "@/lib/vault";
+import { findWriteChild, resolveWriteName } from "@/lib/vaultWrite";
 import { findUserById } from "@/lib/users";
 import { readJsonObject, readString } from "@/lib/validate";
 
@@ -101,10 +102,10 @@ export async function POST(request: Request) {
   const body = await readJsonObject(request);
   if (!body) return json({ error: "invalid" }, 400);
   const name = readString(body.name)?.trim() ?? "";
-  if (badName(name)) return json({ error: "bad_name" }, 400);
   const root = await ensureRoot(auth.user.id);
   const parentId = readString(body.parentId) || root.id;
   if (parentId === HOME_ID) {
+    if (badName(name)) return json({ error: "bad_name" }, 400);
     if (await findChild(auth.user.id, null, name)) return json({ error: "exists" }, 409);
     const folder = await createFolder(auth.user.id, null, name);
     return json({ node: toPublic(folder, false) });
@@ -112,7 +113,14 @@ export async function POST(request: Request) {
   const access = await requireAccessibleNode(auth.user, parentId, "write");
   if ("error" in access) return access.error;
   if (access.locked || access.node.kind !== "folder") return json({ error: "locked" }, 423);
-  if (await findChild(access.node.ownerId, parentId, name)) return json({ error: "exists" }, 409);
-  const folder = await createFolder(access.node.ownerId, parentId, name);
+  const write = await resolveWriteName({
+    parent: access.node,
+    name,
+    sealedName: body.sealedName,
+    nameHash: body.nameHash,
+  });
+  if ("error" in write) return json({ error: write.error }, 400);
+  if (await findWriteChild(access.node.ownerId, parentId, write)) return json({ error: "exists" }, 409);
+  const folder = await createFolder(access.node.ownerId, parentId, write.name, write.sealed);
   return json({ node: toPublic(folder, false) });
 }

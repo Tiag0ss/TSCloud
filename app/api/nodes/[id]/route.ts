@@ -1,6 +1,7 @@
 import { badName, json, refuseCrossSite } from "@/lib/http";
 import {
   findChild,
+  findChildByHash,
   getNode,
   isInsideFolder,
   moveNode,
@@ -12,6 +13,7 @@ import {
   unlockVaultFolder,
   isDriveRoot,
 } from "@/lib/nodes";
+import { readSealedName } from "@/lib/vaultWrite";
 import { isFolderColor, isFolderIcon } from "@/lib/folderStyle";
 import { trashNode } from "@/lib/trash";
 import { grantRootFor, requireAccessibleNode, requireUser } from "@/lib/guard";
@@ -104,14 +106,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const access = await requireAccessibleNode(auth.user, id, "write");
   if ("error" in access) return access.error;
   if (access.locked) return json({ error: "locked" }, 423);
-  if (name) {
-    if (isDriveRoot(access.node) || badName(name)) return json({ error: "bad_name" }, 400);
+  if (name || "sealedName" in body) {
+    if (isDriveRoot(access.node)) return json({ error: "bad_name" }, 400);
     if (access.access !== "owner" && (await grantRootFor(auth.user, access.node))) {
       return json({ error: "forbidden" }, 403);
     }
-    const clash = await findChild(access.node.ownerId, access.node.parentId, name.trim());
-    if (clash && clash.id !== access.node.id) return json({ error: "exists" }, 409);
-    await renameNode(access.node, name.trim());
+    if (access.node.nameSealed) {
+      const sealed = readSealedName(body.sealedName, body.nameHash);
+      if (!sealed) return json({ error: "vault_required" }, 400);
+      const clash = await findChildByHash(access.node.ownerId, access.node.parentId, sealed.nameHash);
+      if (clash && clash.id !== access.node.id) return json({ error: "exists" }, 409);
+      await renameNode(access.node, "", sealed);
+    } else {
+      if (!name || badName(name)) return json({ error: "bad_name" }, 400);
+      const clash = await findChild(access.node.ownerId, access.node.parentId, name.trim());
+      if (clash && clash.id !== access.node.id) return json({ error: "exists" }, 409);
+      await renameNode(access.node, name.trim());
+    }
   }
   if (moving) {
     if (isDriveRoot(access.node)) return json({ error: "root" }, 400);
@@ -126,6 +137,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         return json({ error: "forbidden" }, 403);
       }
       if (access.node.parentId !== null) {
+        if (access.node.nameSealed) return json({ error: "vault_move" }, 400);
         if (await findChild(access.node.ownerId, null, access.node.name)) return json({ error: "exists" }, 409);
         const { inVault } = await import("@/lib/vault");
         if (await inVault(access.node)) return json({ error: "vault_move" }, 400);
@@ -141,10 +153,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         return json({ error: "invalid" }, 400);
       }
       if (dest.node.id !== access.node.parentId) {
-        if (await findChild(access.node.ownerId, dest.node.id, access.node.name)) return json({ error: "exists" }, 409);
         const { inVault } = await import("@/lib/vault");
         if ((await inVault(access.node)) !== (await inVault(dest.node))) return json({ error: "vault_move" }, 400);
-        await moveNode(access.node, dest.node.id);
+        if (access.node.nameSealed) {
+          const hash = typeof body.nameHash === "string" ? body.nameHash.trim() : "";
+          if (!/^[0-9a-f]{64}$/.test(hash)) return json({ error: "vault_required" }, 400);
+          if (await findChildByHash(access.node.ownerId, dest.node.id, hash)) return json({ error: "exists" }, 409);
+          await moveNode(access.node, dest.node.id, hash);
+        } else {
+          if (await findChild(access.node.ownerId, dest.node.id, access.node.name)) return json({ error: "exists" }, 409);
+          await moveNode(access.node, dest.node.id);
+        }
       }
     }
   }

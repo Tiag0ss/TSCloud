@@ -174,6 +174,7 @@ async function runMigrate() {
   await addColumn("nodes", "vault_verifier", "vault_verifier CHAR(64) NULL");
   await addColumn("nodes", "vault_check", "vault_check TEXT NULL");
   await addColumn("nodes", "content_sealed", "content_sealed TINYINT(1) NOT NULL DEFAULT 0");
+  await addColumn("nodes", "name_sealed", "name_sealed TINYINT(1) NOT NULL DEFAULT 0");
   await addColumn("users", "quota_bytes", "quota_bytes BIGINT NULL");
   await addColumn("users", "last_seen_app_version", "last_seen_app_version VARCHAR(32) NULL");
   await addColumn("share_links", "expires_at", "expires_at DATETIME NULL");
@@ -186,11 +187,13 @@ async function runMigrate() {
   await addColumn("sessions", "created_at", "created_at DATETIME NULL");
   await addColumn("sessions", "user_agent", "user_agent VARCHAR(255) NULL");
   await addColumn("sessions", "ip", "ip VARCHAR(64) NULL");
+  await addColumn("sessions", "last_seen_at", "last_seen_at DATETIME NULL");
   await addColumn("devices", "last_seen_at", "last_seen_at DATETIME NULL");
   await addColumn("devices", "ip", "ip VARCHAR(64) NULL");
   await addColumn("devices", "expires_at", "expires_at DATETIME NULL");
   await execute("UPDATE sessions SET created_at = COALESCE(created_at, DATE_SUB(expires_at, INTERVAL 30 DAY)) WHERE created_at IS NULL");
-  await execute("UPDATE devices SET expires_at = DATE_ADD(COALESCE(last_seen_at, created_at), INTERVAL 90 DAY) WHERE expires_at IS NULL");
+  await execute("UPDATE sessions SET last_seen_at = NOW() WHERE last_seen_at IS NULL");
+  await execute("UPDATE devices SET expires_at = DATE_ADD(created_at, INTERVAL 90 DAY) WHERE expires_at IS NULL OR expires_at > DATE_ADD(created_at, INTERVAL 90 DAY)");
   await execute(`
     CREATE TABLE IF NOT EXISTS auth_attempts (
       attempt_key VARCHAR(255) PRIMARY KEY,

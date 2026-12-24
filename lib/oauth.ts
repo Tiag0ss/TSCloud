@@ -217,6 +217,28 @@ export async function userFromAccessToken(token: string): Promise<(AuthUser & { 
   };
 }
 
+export async function oauthOriginAllowed(origin: string) {
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) return false;
+  await migrate();
+  const rows = await query<RowDataPacket[]>("SELECT redirect_uris FROM oauth_clients");
+  for (const row of rows) {
+    for (const uri of parseUris(String(row.redirect_uris ?? ""))) {
+      try {
+        if (new URL(uri).origin === parsed.origin) return true;
+      } catch {
+        continue;
+      }
+    }
+  }
+  return false;
+}
+
 export async function deleteOauthForUser(userId: string) {
   await migrate();
   await execute("DELETE FROM oauth_tokens WHERE user_id = ?", [userId]);

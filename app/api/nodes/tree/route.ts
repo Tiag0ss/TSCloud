@@ -11,6 +11,8 @@ export type FolderTreeNode = {
   locked: boolean;
   protected: boolean;
   inVault: boolean;
+  nameSealed: boolean;
+  nameEnc: string | null;
   color: string | null;
   icon: string | null;
   shared?: boolean;
@@ -40,6 +42,8 @@ async function buildTree(
     locked,
     protected: Boolean(folder.passwordHash || folder.vaultVerifier),
     inVault: vault,
+    nameSealed: folder.nameSealed,
+    nameEnc: folder.nameEnc,
     color: folder.color,
     icon: folder.icon,
     shared: extra?.shared,

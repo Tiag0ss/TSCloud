@@ -206,6 +206,9 @@ Next.js reads `.env`. Useful variables:
 | `ONLYOFFICE_JWT_SECRET` | Shared secret with ONLYOFFICE |
 | `APP_INTERNAL_URL` | URL ONLYOFFICE uses to reach TSCloud |
 | `TRUST_PROXY` | Set to `1` only when a reverse proxy you control sets `X-Forwarded-*`. Leave empty otherwise. |
+| `TLS_CERT_PATH`, `TLS_KEY_PATH` | PEM certificate and key. When both are set, the app serves HTTPS on port `8443`. |
+| `HTTPS_PORT` | Host port mapped to HTTPS (default `8443`) |
+| `TLS_DIR` | Host folder mounted at `/certs` (default `./certs`) |
 
 `DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 100 MiB.
 
@@ -214,6 +217,11 @@ If you change `APP_PORT`, also update `APP_INTERNAL_URL` so ONLYOFFICE can call 
 ONLYOFFICE can also be configured in **Administration → Settings → ONLYOFFICE** (public URL, internal URL, app callback URL, and JWT secret). Values saved there override the environment.
 
 If ONLYOFFICE runs in Docker and the app runs on the host, set `APP_INTERNAL_URL=http://host.docker.internal:43127`.
+
+HTTPS can terminate in two ways:
+
+- Reverse proxy or Cloudflare in front of the app: leave `TLS_CERT_PATH` and `TLS_KEY_PATH` empty, set `TRUST_PROXY=1`, and keep the app on HTTP.
+- Direct HTTPS on this server: put the certificate and key in `certs/`, set `TLS_CERT_PATH=/certs/cert.pem` and `TLS_KEY_PATH=/certs/key.pem`, then open `https://your-domain:8443` or map `HTTPS_PORT=443`. A Cloudflare Origin CA certificate works for traffic that comes through Cloudflare. A public certificate such as Let’s Encrypt is needed if browsers reach the server directly. Keep `APP_PORT` off the public internet in that mode. ONLYOFFICE still calls the app over HTTP on the internal port.
 
 ## Development
 
@@ -244,7 +252,9 @@ Details are in [`docs/whats-new/README.md`](docs/whats-new/README.md).
 
 Encryption applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt ordinary files. Anyone missing the master key cannot recover them.
 
-A password-protected folder adds a second layer. The browser or desktop client encrypts those files with a key derived from the folder password. The server stores only a verifier, never the password or the folder key. The master key alone cannot decrypt a protected folder. Without the folder password the files cannot be recovered, including by an administrator. Protected folders cannot be shared.
+A password-protected folder adds a second layer. The browser or desktop client encrypts those files and the names inside the folder with a key derived from the folder password. The server stores only a verifier, never the password or the folder key. The master key alone cannot decrypt a protected folder or the names inside it. Without the folder password the files cannot be recovered, including by an administrator. Protected folders cannot be shared.
+
+Browser sessions last at most 30 days and end after 1 hour without activity. Sync device tokens expire 90 days after they are issued and can be revoked from the profile. Public API CORS only reflects this origin or a registered OAuth redirect origin.
 
 Keep `.env`, `data/`, and `keys/` out of git and out of image builds. Do not publish those files.
 

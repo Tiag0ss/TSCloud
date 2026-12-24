@@ -46,6 +46,8 @@ export type NodeRow = {
   vaultVerifier: string | null;
   vaultCheck: string | null;
   contentSealed: boolean;
+  nameSealed: boolean;
+  nameEnc: string | null;
   color: string | null;
   icon: string | null;
   updatedAt: string;
@@ -68,6 +70,8 @@ export type PublicNode = {
   locked: boolean;
   protected: boolean;
   sealed: boolean;
+  nameSealed: boolean;
+  nameEnc: string | null;
   color: string | null;
   icon: string | null;
 };
@@ -78,7 +82,7 @@ async function mapRow(row: RowDataPacket): Promise<NodeRow> {
     ownerId: row.owner_id,
     parentId: row.parent_id,
     kind: row.kind,
-    name: await decryptText(row.name_enc),
+    name: row.name_sealed ? "" : await decryptText(row.name_enc),
     mime: row.mime,
     size: Number(row.size),
     version: Number(row.version),
@@ -89,6 +93,8 @@ async function mapRow(row: RowDataPacket): Promise<NodeRow> {
     vaultVerifier: row.vault_verifier ?? null,
     vaultCheck: row.vault_check ?? null,
     contentSealed: Boolean(row.content_sealed),
+    nameSealed: Boolean(row.name_sealed),
+    nameEnc: row.name_sealed ? await decryptText(row.name_enc) : null,
     color: row.folder_color ?? null,
     icon: row.folder_icon ?? null,
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -104,7 +110,7 @@ export async function getNode(id: string) {
 }
 
 export function isDriveRoot(node: NodeRow) {
-  return node.parentId === null && node.kind === "folder" && node.name === "";
+  return node.parentId === null && node.kind === "folder" && !node.nameSealed && node.name === "";
 }
 
 export async function ensureRoot(userId: string) {
@@ -284,6 +290,8 @@ export function toPublic(node: NodeRow, locked: boolean): PublicNode {
     locked,
     protected: folderProtected(node),
     sealed: node.contentSealed,
+    nameSealed: node.nameSealed,
+    nameEnc: node.nameEnc,
     color: node.kind === "folder" ? node.color : null,
     icon: node.kind === "folder" ? node.icon : null,
   };
@@ -303,8 +311,8 @@ async function note(node: NodeRow, action: ActivityAction) {
     nodeId: node.id,
     parentId: node.parentId,
     kind: node.kind,
-    name: node.name,
-    path: await nodePath(node),
+    name: node.nameSealed ? "protected" : node.name,
+    path: node.nameSealed ? "protected" : await nodePath(node),
     action,
   });
 }
@@ -317,17 +325,43 @@ export async function noteDelete(node: NodeRow) {
   await note(node, "delete");
 }
 
-export async function createFolder(ownerId: string, parentId: string | null, name: string) {
+export async function createFolder(
+  ownerId: string,
+  parentId: string | null,
+  name: string,
+  sealed?: { nameEnc: string; nameHash: string },
+) {
   const id = randomUUID();
   await execute(
-    `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, updated_at)
-     VALUES (?, ?, ?, 'folder', ?, ?, NOW())`,
-    [id, ownerId, parentId, await encryptText(name), await nameHash(parentId, name)],
+    `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, name_sealed, updated_at)
+     VALUES (?, ?, ?, 'folder', ?, ?, ?, NOW())`,
+    [
+      id,
+      ownerId,
+      parentId,
+      sealed ? await encryptText(sealed.nameEnc) : await encryptText(name),
+      sealed ? sealed.nameHash : await nameHash(parentId, name),
+      sealed ? 1 : 0,
+    ],
   );
   await recordChange(ownerId, id, "upsert");
   const folder = (await getNode(id))!;
   await note(folder, "create");
   return folder;
+}
+
+export async function findChildByHash(ownerId: string, parentId: string | null, hash: string) {
+  const rows = parentId
+    ? await query<RowDataPacket[]>(
+        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id = ? AND name_hash = ? AND trashed_at IS NULL",
+        [ownerId, parentId, hash],
+      )
+    : await query<RowDataPacket[]>(
+        "SELECT * FROM nodes WHERE owner_id = ? AND parent_id IS NULL AND name_hash = ? AND trashed_at IS NULL",
+        [ownerId, hash],
+      );
+  if (!rows[0]) return null;
+  return mapRow(rows[0]);
 }
 
 export async function findChild(ownerId: string, parentId: string | null, name: string) {
@@ -371,7 +405,7 @@ export async function setFolderPassword(folder: NodeRow, password: string | null
 export async function listProtectedFolders(ownerId: string) {
   await migrate();
   const rows = await query<RowDataPacket[]>(
-    `SELECT id, parent_id, name_enc, vault_verifier FROM nodes
+    `SELECT id, parent_id, name_enc, name_sealed, vault_verifier FROM nodes
      WHERE owner_id = ? AND kind = 'folder' AND (password_hash IS NOT NULL OR vault_verifier IS NOT NULL) AND trashed_at IS NULL
      ORDER BY updated_at DESC`,
     [ownerId],
@@ -381,19 +415,19 @@ export async function listProtectedFolders(ownerId: string) {
     byId.set(row.id as string, {
       id: row.id as string,
       parentId: (row.parent_id as string | null) ?? null,
-      name: await decryptText(row.name_enc as string),
+      name: row.name_sealed ? "protected" : await decryptText(row.name_enc as string),
       vault: Boolean(row.vault_verifier),
     });
   }
   const all = await query<RowDataPacket[]>(
-    "SELECT id, parent_id, name_enc FROM nodes WHERE owner_id = ? AND kind = 'folder' AND trashed_at IS NULL",
+    "SELECT id, parent_id, name_enc, name_sealed FROM nodes WHERE owner_id = ? AND kind = 'folder' AND trashed_at IS NULL",
     [ownerId],
   );
   const names = new Map<string, { parentId: string | null; name: string }>();
   for (const row of all) {
     names.set(row.id as string, {
       parentId: (row.parent_id as string | null) ?? null,
-      name: await decryptText(row.name_enc as string),
+      name: row.name_sealed ? "protected" : await decryptText(row.name_enc as string),
     });
   }
   function pathFor(id: string) {
@@ -410,12 +444,16 @@ export async function listProtectedFolders(ownerId: string) {
   return [...byId.values()].map((item) => ({ id: item.id, name: item.name, path: pathFor(item.id), vault: item.vault }));
 }
 
-export async function renameNode(node: NodeRow, name: string) {
-  await execute("UPDATE nodes SET name_enc = ?, name_hash = ?, updated_at = NOW(), version = version + 1 WHERE id = ?", [
-    await encryptText(name),
-    await nameHash(node.parentId, name),
-    node.id,
-  ]);
+export async function renameNode(node: NodeRow, name: string, sealed?: { nameEnc: string; nameHash: string }) {
+  await execute(
+    "UPDATE nodes SET name_enc = ?, name_hash = ?, name_sealed = ?, updated_at = NOW(), version = version + 1 WHERE id = ?",
+    [
+      sealed ? await encryptText(sealed.nameEnc) : await encryptText(name),
+      sealed ? sealed.nameHash : await nameHash(node.parentId, name),
+      sealed ? 1 : 0,
+      node.id,
+    ],
+  );
   await recordChange(node.ownerId, node.id, "upsert");
   const fresh = await getNode(node.id);
   if (fresh) await note(fresh, "rename");
@@ -431,10 +469,10 @@ export async function isInsideFolder(folderId: string, nodeId: string) {
   return false;
 }
 
-export async function moveNode(node: NodeRow, parentId: string | null) {
+export async function moveNode(node: NodeRow, parentId: string | null, sealedHash?: string) {
   await execute("UPDATE nodes SET parent_id = ?, name_hash = ?, updated_at = NOW() WHERE id = ?", [
     parentId,
-    await nameHash(parentId, node.name),
+    sealedHash ?? (await nameHash(parentId, node.name)),
     node.id,
   ]);
   await recordChange(node.ownerId, node.id, "upsert");
@@ -478,6 +516,7 @@ export async function writeFileNode(opts: {
   contentSealed?: boolean;
   plainSize?: number;
   plainSha?: string | null;
+  sealedName?: { nameEnc: string; nameHash: string };
 }) {
   await ensureDataDir();
   const fileKey = newFileKey();
@@ -513,14 +552,15 @@ export async function writeFileNode(opts: {
     );
   } else {
     await execute(
-      `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, mime, size, version, content_sha, wrapped_key, content_sealed, updated_at)
-       VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 1, ?, ?, ?, NOW())`,
+      `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, name_sealed, mime, size, version, content_sha, wrapped_key, content_sealed, updated_at)
+       VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 1, ?, ?, ?, NOW())`,
       [
         id,
         opts.ownerId,
         opts.parentId,
-        await encryptText(opts.name),
-        await nameHash(opts.parentId, opts.name),
+        opts.sealedName ? await encryptText(opts.sealedName.nameEnc) : await encryptText(opts.name),
+        opts.sealedName ? opts.sealedName.nameHash : await nameHash(opts.parentId, opts.name),
+        opts.sealedName ? 1 : 0,
         opts.mime,
         size,
         sha,
@@ -562,7 +602,8 @@ export async function nodePath(node: NodeRow) {
   const parts: string[] = [];
   let current: NodeRow | null = node;
   while (current) {
-    if (current.name) parts.unshift(current.name);
+    if (current.nameSealed) parts.unshift("protected");
+    else if (current.name) parts.unshift(current.name);
     if (!current.parentId) break;
     current = await getNode(current.parentId);
   }

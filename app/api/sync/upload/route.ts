@@ -1,8 +1,9 @@
 import { badName, json, refuseCrossSite } from "@/lib/http";
-import { conflictName, findChild, getNode, mimeFor, toPublic, writeFileNode } from "@/lib/nodes";
-import { requireUser } from "@/lib/guard";
+import { conflictName, getNode, toPublic, writeFileNode } from "@/lib/nodes";
+import { requireAccessibleNode, requireUser } from "@/lib/guard";
 import { ensureSyncFolders, parentSyncable } from "@/lib/sync";
 import { inVault } from "@/lib/vault";
+import { findWriteChild, resolveWriteName } from "@/lib/vaultWrite";
 import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
 
@@ -14,35 +15,54 @@ export async function POST(request: Request) {
   const url = new URL(request.url);
   const rel = url.searchParams.get("path") ?? "";
   const baseVersion = Number(url.searchParams.get("baseVersion") || "0");
-  const parts = rel.split("/").filter(Boolean);
-  const name = parts.pop() ?? "";
-  if (!name || badName(name) || parts.some((part) => badName(part))) return json({ error: "bad_name" }, 400);
-  if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
+  const givenParent = url.searchParams.get("parentId")?.trim() ?? "";
   let parentId: string;
-  try {
-    parentId = (await ensureSyncFolders(auth.user.id, parts, auth.user.sessionId)).id;
-  } catch (error) {
-    if (error instanceof Error && error.message === "locked") return json({ error: "locked" }, 423);
-    if (error instanceof Error && error.message === "not_folder") return json({ error: "not_folder" }, 400);
-    throw error;
+  let name = "";
+  if (givenParent) {
+    const access = await requireAccessibleNode(auth.user, givenParent, "write");
+    if ("error" in access) return access.error;
+    if (access.locked || access.node.kind !== "folder") return json({ error: "locked" }, 423);
+    parentId = access.node.id;
+    name = url.searchParams.get("name")?.trim() ?? "";
+  } else {
+    const parts = rel.split("/").filter(Boolean);
+    name = parts.pop() ?? "";
+    if (!name || badName(name) || parts.some((part) => badName(part))) return json({ error: "bad_name" }, 400);
+    try {
+      parentId = (await ensureSyncFolders(auth.user.id, parts, auth.user.sessionId)).id;
+    } catch (error) {
+      if (error instanceof Error && error.message === "locked") return json({ error: "locked" }, 423);
+      if (error instanceof Error && error.message === "not_folder") return json({ error: "not_folder" }, 400);
+      throw error;
+    }
   }
+  if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
   const parent = await getNode(parentId);
   if (!parent || !(await parentSyncable(parent, auth.user.sessionId))) return json({ error: "locked" }, 423);
+  const write = await resolveWriteName({
+    parent,
+    name,
+    sealedName: url.searchParams.get("sealedName"),
+    nameHash: url.searchParams.get("nameHash"),
+    mime: url.searchParams.get("mime"),
+  });
+  if ("error" in write) return json({ error: write.error }, 400);
   const vault = await inVault(parent);
   const sealed = url.searchParams.get("sealed") === "1";
   if (vault && !sealed) return json({ error: "vault_required" }, 400);
   const plainSize = Number(url.searchParams.get("plainSize") || "");
   const plainSha = url.searchParams.get("plainSha");
-  const existing = await findChild(auth.user.id, parentId, name);
+  const existing = await findWriteChild(auth.user.id, parentId, write);
   if (existing && existing.kind !== "file") return json({ error: "exists" }, 409);
   try {
     if (existing && baseVersion > 0 && existing.version !== baseVersion) {
-      const copy = conflictName(name);
+      if (write.sealed) return json({ conflict: true, kept: toPublic(existing, false) }, 409);
+      const copy = conflictName(write.name);
       const node = await writeFileNode({
         ownerId: auth.user.id,
         parentId,
         name: copy,
-        mime: mimeFor(copy),
+        mime: write.mime,
         source: limitedBody(request),
         contentSealed: sealed,
         plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
@@ -53,13 +73,14 @@ export async function POST(request: Request) {
     const node = await writeFileNode({
       ownerId: auth.user.id,
       parentId,
-      name,
-      mime: mimeFor(name),
+      name: write.name,
+      mime: write.mime,
       source: limitedBody(request),
       existing,
       contentSealed: sealed,
       plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
       plainSha: sealed ? plainSha : null,
+      sealedName: write.sealed,
     });
     const fresh = await getNode(node.id);
     return json({ conflict: false, node: fresh ? toPublic(fresh, false) : null });

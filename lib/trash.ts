@@ -73,7 +73,7 @@ export async function listTrash(ownerId: string, sessionId: string) {
   return items;
 }
 
-export async function restoreNode(node: NodeRow) {
+export async function restoreNode(node: NodeRow, sealedHash?: string) {
   if (!node.trashedAt || isDriveRoot(node)) return null;
   await migrate();
   const root = await ensureRoot(node.ownerId);
@@ -84,13 +84,24 @@ export async function restoreNode(node: NodeRow) {
   } else if (node.kind === "file") {
     parentId = root.id;
   }
-  const name = await uniqueName(node.ownerId, parentId, node.name);
-  if (name !== node.name) await renameNode(node, name);
-  await execute("UPDATE nodes SET parent_id = ?, name_hash = ?, trashed_at = NULL, updated_at = NOW() WHERE id = ?", [
-    parentId,
-    await nameHash(parentId, name),
-    node.id,
-  ]);
+  if (node.nameSealed) {
+    if (!sealedHash || !/^[0-9a-f]{64}$/.test(sealedHash)) return null;
+    const { findChildByHash } = await import("./nodes");
+    if (await findChildByHash(node.ownerId, parentId, sealedHash)) return null;
+    await execute("UPDATE nodes SET parent_id = ?, name_hash = ?, trashed_at = NULL, updated_at = NOW() WHERE id = ?", [
+      parentId,
+      sealedHash,
+      node.id,
+    ]);
+  } else {
+    const name = await uniqueName(node.ownerId, parentId, node.name);
+    if (name !== node.name) await renameNode(node, name);
+    await execute("UPDATE nodes SET parent_id = ?, name_hash = ?, trashed_at = NULL, updated_at = NOW() WHERE id = ?", [
+      parentId,
+      await nameHash(parentId, name),
+      node.id,
+    ]);
+  }
   const tree = await listChildren(node.ownerId, node.id, true);
   const stack = [...tree];
   while (stack.length > 0) {

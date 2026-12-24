@@ -7,6 +7,12 @@ export function vaultReady(node: Pick<NodeRow, "vaultSalt" | "vaultVerifier" | "
   return Boolean(node.vaultSalt && node.vaultVerifier && node.vaultCheck);
 }
 
+export const VAULT_NAME_HASH = /^[0-9a-f]{64}$/;
+
+export function sealedNameOk(value: string) {
+  return value.length >= 24 && value.length <= 512 && /^[A-Za-z0-9+/=]+$/.test(value);
+}
+
 export function hashVaultAuth(authKeyHex: string) {
   return createHash("sha256").update(authKeyHex, "utf8").digest("hex");
 }
@@ -74,16 +80,72 @@ export async function revokeTreeSharing(folder: NodeRow) {
 }
 
 export async function listVaultFiles(folder: NodeRow) {
-  const files: { id: string; name: string; sealed: boolean }[] = [];
+  const files: { id: string; name: string; sealed: boolean; nameSealed: boolean; nameEnc: string | null; parentId: string | null }[] = [];
   async function walk(parent: NodeRow) {
     const children = await listChildren(parent.ownerId, parent.id, true);
     for (const child of children) {
-      if (child.kind === "file") files.push({ id: child.id, name: child.name, sealed: child.contentSealed });
-      else await walk(child);
+      if (child.kind === "file") {
+        files.push({
+          id: child.id,
+          name: child.name,
+          sealed: child.contentSealed,
+          nameSealed: child.nameSealed,
+          nameEnc: child.nameEnc,
+          parentId: child.parentId,
+        });
+      } else await walk(child);
     }
   }
   await walk(folder);
   return files;
+}
+
+export async function listVaultNodes(folder: NodeRow) {
+  const nodes: {
+    id: string;
+    parentId: string | null;
+    kind: "folder" | "file";
+    name: string;
+    nameSealed: boolean;
+    nameEnc: string | null;
+  }[] = [];
+  async function walk(parent: NodeRow) {
+    const children = await listChildren(parent.ownerId, parent.id, true);
+    for (const child of children) {
+      nodes.push({
+        id: child.id,
+        parentId: child.parentId,
+        kind: child.kind,
+        name: child.name,
+        nameSealed: child.nameSealed,
+        nameEnc: child.nameEnc,
+      });
+      if (child.kind === "folder") await walk(child);
+    }
+  }
+  await walk(folder);
+  return nodes;
+}
+
+export async function vaultNamesReady(folder: NodeRow) {
+  const nodes = await listVaultNodes(folder);
+  return nodes.every((node) => node.nameSealed);
+}
+
+export async function sealNodeName(nodeId: string, nameEnc: string, nameHash: string) {
+  const { encryptText } = await import("./crypto");
+  await execute(
+    "UPDATE nodes SET name_enc = ?, name_hash = ?, name_sealed = 1, updated_at = NOW() WHERE id = ?",
+    [await encryptText(nameEnc), nameHash, nodeId],
+  );
+}
+
+export async function unsealNodeName(nodeId: string, name: string, parentId: string | null) {
+  const { encryptText, nameHash } = await import("./crypto");
+  await execute(
+    "UPDATE nodes SET name_enc = ?, name_hash = ?, name_sealed = 0, updated_at = NOW() WHERE id = ?",
+    [await encryptText(name), await nameHash(parentId, name), nodeId],
+  );
 }
 
 export async function vaultFilesReady(folder: NodeRow) {

@@ -16,6 +16,8 @@ import { MoveForm } from "@/components/drive/MoveForm";
 import { ShareForm } from "@/components/drive/ShareForm";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import type { MessageKey } from "@/lib/i18n/messages";
+import { renameVaultNode } from "@/lib/vaultActions";
+import { vaultIdFromCrumbs } from "@/lib/vaultClient";
 import { useI18n } from "@/lib/i18n/provider";
 
 function dialogTitle(dialog: DriveDialog | null, t: (key: MessageKey) => string) {
@@ -43,6 +45,7 @@ export function DriveDialogs({
   status,
   folder,
   folderId,
+  crumbs,
   tree,
   extraRoots,
   sharedTrees,
@@ -64,6 +67,7 @@ export function DriveDialogs({
   status: string;
   folder: NodeItem | null;
   folderId: string | null;
+  crumbs: NodeItem[];
   tree: FolderTreeNode | null;
   extraRoots: FolderTreeNode[];
   sharedTrees: FolderTreeNode[];
@@ -212,7 +216,12 @@ export function DriveDialogs({
               if (dialog.kind === "folder") await onCreateFolder();
               if (dialog.kind === "file") await onCreateFile();
               if (dialog.kind === "rename" && dialog.node) {
-                await fetch(`/api/nodes/${dialog.node.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: field }) });
+                try {
+                  await renameVaultNode(dialog.node, field, vaultIdFromCrumbs(crumbs));
+                } catch {
+                  onStatus(t("error"));
+                  return;
+                }
                 onDialog(null);
                 await onLoad(folderId);
               }

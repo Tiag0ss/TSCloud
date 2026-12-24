@@ -10,6 +10,8 @@ export type NodeItem = {
   locked: boolean;
   protected: boolean;
   sealed?: boolean;
+  nameSealed?: boolean;
+  nameEnc?: string | null;
   inVault?: boolean;
   color?: string | null;
   icon?: string | null;

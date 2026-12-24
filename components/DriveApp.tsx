@@ -11,6 +11,7 @@ import { DriveHeader } from "@/components/drive/DriveHeader";
 import { DriveListing } from "@/components/drive/DriveListing";
 import { DriveSidebar } from "@/components/drive/DriveSidebar";
 import { downloadNodes, downloadVaultFile } from "@/components/drive/download";
+import { restoreVaultNode } from "@/lib/vaultActions";
 import { hasNodeDrag, readNodeDrag } from "@/components/drive/nodeDrag";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { TextEditorOverlay } from "@/components/drive/TextEditorOverlay";
@@ -265,7 +266,7 @@ export function DriveApp({
               onMoveInto={(ids, folder) => void drive.moveNodes(ids, folder.id)}
               onDropFiles={(files, folder) => void drive.uploadFiles(files, folder.id)}
               onRestore={(node) => {
-                void fetch(`/api/trash/${node.id}`, { method: "POST" }).then(async (res) => {
+                void restoreVaultNode(node).then(async (res) => {
                   if (!res.ok) drive.setStatus(t("error"));
                   await drive.load(drive.folderId);
                 }).catch(() => drive.setStatus(t("error")));
@@ -281,6 +282,7 @@ export function DriveApp({
         status={drive.status}
         folder={drive.folder}
         folderId={drive.folderId}
+        crumbs={drive.crumbs}
         tree={drive.tree}
         extraRoots={drive.extraRoots}
         sharedTrees={drive.sharedTrees}

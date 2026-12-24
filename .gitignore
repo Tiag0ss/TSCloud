@@ -36,6 +36,7 @@ yarn-error.log*
 # local encrypted store and master key
 /data/
 /keys/
+/certs/
 
 # desktop client builds
 /desktop/node_modules/

@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-const onlyOfficeOrigin = (process.env.ONLYOFFICE_URL?.trim() || "http://127.0.0.1:8088").replace(/\/$/, "");
-
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -13,22 +11,6 @@ const securityHeaders = [
   {
     key: "Strict-Transport-Security",
     value: "max-age=31536000; includeSubDomains",
-  },
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      `script-src 'self' 'unsafe-inline' ${onlyOfficeOrigin}`,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
-      "font-src 'self' data:",
-      `connect-src 'self' ${onlyOfficeOrigin}`,
-      `frame-src 'self' ${onlyOfficeOrigin}`,
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'none'",
-    ].join("; "),
   },
 ];
 

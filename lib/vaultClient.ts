@@ -69,6 +69,80 @@ export async function makeVaultCheck(encKey: Uint8Array) {
   return bytesToBase64(await sealVaultBytes(encKey, new TextEncoder().encode("tscloud-vault")));
 }
 
+export async function vaultNameHash(encKey: Uint8Array, parentId: string | null, name: string) {
+  const key = await crypto.subtle.importKey("raw", encKey as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const data = new TextEncoder().encode(`${parentId ?? "root"}\0${name.normalize("NFC").toLocaleLowerCase("pt-PT")}`);
+  return bytesToHex(new Uint8Array(await crypto.subtle.sign("HMAC", key, data)));
+}
+
+export async function sealVaultName(encKey: Uint8Array, name: string) {
+  return bytesToBase64(await sealVaultBytes(encKey, new TextEncoder().encode(name)));
+}
+
+export async function openVaultName(encKey: Uint8Array, sealed: string) {
+  const opened = await openVaultBytes(encKey, base64ToBytes(sealed));
+  return new TextDecoder().decode(opened);
+}
+
+export async function revealVaultName<T extends { name: string; nameSealed?: boolean; nameEnc?: string | null }>(
+  node: T,
+  vaultId: string | null,
+) {
+  if (!node.nameSealed || !node.nameEnc) return node;
+  if (!vaultId) return { ...node, name: "" };
+  const key = readVaultKey(vaultId);
+  if (!key) return { ...node, name: "" };
+  try {
+    return { ...node, name: await openVaultName(key, node.nameEnc) };
+  } catch {
+    return { ...node, name: "" };
+  }
+}
+
+export async function revealVaultNames<T extends { name: string; nameSealed?: boolean; nameEnc?: string | null }>(
+  nodes: T[],
+  vaultId: string | null,
+) {
+  return Promise.all(nodes.map((node) => revealVaultName(node, vaultId)));
+}
+
+export function storedVaultIds() {
+  const ids: string[] = [];
+  for (let i = 0; i < sessionStorage.length; i += 1) {
+    const key = sessionStorage.key(i);
+    if (key?.startsWith(STORE_PREFIX)) ids.push(key.slice(STORE_PREFIX.length));
+  }
+  return ids;
+}
+
+export async function revealStoredVaultName<T extends { name: string; nameSealed?: boolean; nameEnc?: string | null }>(node: T) {
+  if (!node.nameSealed || !node.nameEnc) return node;
+  for (const vaultId of storedVaultIds()) {
+    const revealed = await revealVaultName(node, vaultId);
+    if (revealed.name) return revealed;
+  }
+  return { ...node, name: "" };
+}
+
+export async function revealStoredVaultNames<T extends { name: string; nameSealed?: boolean; nameEnc?: string | null }>(nodes: T[]) {
+  return Promise.all(nodes.map((node) => revealStoredVaultName(node)));
+}
+
+export async function revealTreeNames<T extends {
+  id: string;
+  name: string;
+  nameSealed?: boolean;
+  nameEnc?: string | null;
+  protected?: boolean;
+  children: T[];
+}>(node: T, vaultId: string | null): Promise<T> {
+  const currentVault = node.protected ? node.id : vaultId;
+  const revealed = await revealVaultName(node, currentVault);
+  const children = await Promise.all(node.children.map((child) => revealTreeNames(child, currentVault)));
+  children.sort((left, right) => left.name.localeCompare(right.name, "pt"));
+  return { ...revealed, children };
+}
+
 export async function vaultCheckMatches(encKey: Uint8Array, check: string) {
   try {
     const opened = await openVaultBytes(encKey, base64ToBytes(check));

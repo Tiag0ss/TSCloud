@@ -20,6 +20,7 @@ type DeviceItem = {
   name: string;
   createdAt: string;
   lastSeenAt: string | null;
+  expiresAt: string;
   ip: string | null;
 };
 
@@ -136,6 +137,7 @@ export function ProfileSessions() {
                   <p className="text-xs text-muted-foreground">
                     {device.ip || t("unknownIp")}
                     {` · ${formatWhen(device.lastSeenAt || device.createdAt, locale)}`}
+                    {device.expiresAt ? ` · ${t("deviceExpires")} ${formatWhen(device.expiresAt, locale)}` : ""}
                   </p>
                 </div>
                 <Button

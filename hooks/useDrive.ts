@@ -8,8 +8,16 @@ import { downloadArchive } from "@/components/drive/download";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
 import { useFolderLock } from "@/hooks/useFolderLock";
 import { useI18n } from "@/lib/i18n/provider";
-import { uploadVaultAware } from "@/lib/vaultActions";
-import { fetchVaultFile, forgetAllVaultKeys, vaultIdFromCrumbs } from "@/lib/vaultClient";
+import { createVaultFolder, moveVaultNode, uploadVaultAware } from "@/lib/vaultActions";
+import {
+  fetchVaultFile,
+  forgetAllVaultKeys,
+  revealStoredVaultNames,
+  revealTreeNames,
+  revealVaultName,
+  revealVaultNames,
+  vaultIdFromCrumbs,
+} from "@/lib/vaultClient";
 
 const FOLDER_PARAM = "folder";
 const HOME_ID = "home";
@@ -171,12 +179,21 @@ export function useDrive() {
   const loadTree = useCallback(async () => {
     const res = await fetch("/api/nodes/tree");
     const data = await res.json();
+    if (res.status === 401) {
+      window.location.reload();
+      return { tree: null as FolderTreeNode | null, shared: [] as FolderTreeNode[], extraRoots: [] as FolderTreeNode[], sharedFiles: [] as NodeItem[] };
+    }
     if (!res.ok) return { tree: null as FolderTreeNode | null, shared: [] as FolderTreeNode[], extraRoots: [] as FolderTreeNode[], sharedFiles: [] as NodeItem[] };
-    const nextTree = isFolderTreeNode(data.tree) ? data.tree : null;
-    const shared = Array.isArray(data.shared) ? data.shared.filter(isFolderTreeNode) : [];
-    const roots = Array.isArray(data.extraRoots) ? data.extraRoots.filter(isFolderTreeNode) : [];
-    const files = Array.isArray(data.sharedFiles) ? data.sharedFiles as NodeItem[] : [];
-    setTree(data.tree);
+    const rawTree = isFolderTreeNode(data.tree) ? data.tree : null;
+    const nextTree = rawTree ? await revealTreeNames(rawTree, null) : null;
+    const shared = Array.isArray(data.shared)
+      ? await Promise.all(data.shared.filter(isFolderTreeNode).map((node: FolderTreeNode) => revealTreeNames(node, null)))
+      : [];
+    const roots = Array.isArray(data.extraRoots)
+      ? await Promise.all(data.extraRoots.filter(isFolderTreeNode).map((node: FolderTreeNode) => revealTreeNames(node, null)))
+      : [];
+    const files = Array.isArray(data.sharedFiles) ? await revealStoredVaultNames(data.sharedFiles as NodeItem[]) : [];
+    setTree(nextTree);
     setExtraRoots(roots);
     setSharedTrees(shared);
     setSharedFiles(files);
@@ -187,8 +204,12 @@ export function useDrive() {
   const loadFavorites = useCallback(async () => {
     const res = await fetch("/api/favorites");
     const data = await res.json();
+    if (res.status === 401) {
+      window.location.reload();
+      return [] as NodeItem[];
+    }
     if (!res.ok) return [] as NodeItem[];
-    const items = Array.isArray(data.favorites) ? data.favorites as NodeItem[] : [];
+    const items = Array.isArray(data.favorites) ? await revealStoredVaultNames(data.favorites as NodeItem[]) : [];
     setFavorites(items);
     if (folderIdRef.current === FAVORITES_ID) setChildren(items);
     return items;
@@ -212,13 +233,17 @@ export function useDrive() {
     if (id === TRASH_ID) {
       const res = await fetch("/api/trash");
       const data = await res.json();
+      if (res.status === 401) {
+        window.location.reload();
+        return;
+      }
       if (!quiet) setStatus(res.ok ? "" : t("error"));
       const previous = folderIdRef.current;
       const push = !quiet && !skipPushRef.current && previous !== null && previous !== TRASH_ID;
       folderIdRef.current = TRASH_ID;
       setFolder(trashItem());
       setFolderId(TRASH_ID);
-      setChildren(Array.isArray(data.items) ? data.items as NodeItem[] : []);
+      setChildren(Array.isArray(data.items) ? await revealStoredVaultNames(data.items as NodeItem[]) : []);
       setStack([]);
       writeFolderParam(TRASH_ID, rootIdRef.current, push ? "push" : "replace");
       await loadTree();
@@ -254,6 +279,10 @@ export function useDrive() {
     const params = target === HOME_ID ? "?home=1" : `?parentId=${encodeURIComponent(target)}`;
     const res = await fetch(`/api/nodes${params}`);
     const data = await res.json();
+    if (res.status === 401) {
+      window.location.reload();
+      return;
+    }
     if (res.status === 423 && typeof data.folderId === "string" && data.folderId !== target) {
       await load(data.folderId, quiet);
       return;
@@ -280,14 +309,27 @@ export function useDrive() {
     folderIdRef.current = data.folder.id;
     rootIdRef.current = data.rootId;
     setRootId(data.rootId);
-    setFolder(data.folder);
-    setFolderId(data.folder.id);
-    setChildren(data.children);
     writeFolderParam(data.folder.id, data.rootId, push ? "push" : "replace");
     const nextTree = await loadTree();
     await loadFavorites();
     expandPath(nextTree.tree, nextTree.shared, data.folder.id, nextTree.extraRoots);
     const path = findAnyFolderPath(nextTree.tree, nextTree.shared, data.folder.id, nextTree.extraRoots);
+    const crumbs = data.folder.home || data.folder.id === HOME_ID
+      ? []
+      : [homeItem(), ...(path ? path.map(treeNodeToItem) : [data.folder as NodeItem])];
+    const vaultId = data.folder?.protected ? data.folder.id as string : vaultIdFromCrumbs(crumbs);
+    const folder = await revealVaultName(data.folder as NodeItem, vaultId);
+    const children = await revealVaultNames(
+      Array.isArray(data.children) ? data.children as NodeItem[] : [],
+      vaultId,
+    );
+    children.sort((left, right) => {
+      if (left.kind !== right.kind) return left.kind === "folder" ? -1 : 1;
+      return left.name.localeCompare(right.name, "pt");
+    });
+    setFolder(folder);
+    setFolderId(folder.id);
+    setChildren(children);
     if (data.folder.home || data.folder.id === HOME_ID) setStack([]);
     else setStack([homeItem(), ...(path ? path.slice(0, -1).map(treeNodeToItem) : [])]);
   }, [t, loadTree, loadFavorites, expandPath]);
@@ -340,9 +382,12 @@ export function useDrive() {
     const timer = window.setTimeout(() => {
       void fetch(`/api/nodes/search?q=${encodeURIComponent(needle)}`)
         .then((res) => res.json())
-        .then((data) => {
+        .then(async (data) => {
           if (cancelled) return;
-          setResults(Array.isArray(data.results) ? data.results : []);
+          const listed = Array.isArray(data.results) ? await revealStoredVaultNames(data.results as NodeItem[]) : [];
+          if (cancelled) return;
+          const needleLower = needle.toLocaleLowerCase("pt-PT");
+          setResults(listed.filter((node) => node.name.toLocaleLowerCase("pt-PT").includes(needleLower)));
           setSearching(false);
         })
         .catch(() => {
@@ -360,11 +405,14 @@ export function useDrive() {
   async function createFolder() {
     const parentId = dialog?.parentId || folderId;
     if (!field.trim() || !parentId || isVirtualFolder(parentId)) return;
-    const res = await fetch("/api/nodes", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ parentId, name: field.trim() }),
-    });
+    const vaultId = vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[]);
+    let res: Response;
+    try {
+      res = await createVaultFolder(parentId, field.trim(), folder?.inVault || folder?.protected ? vaultId || folder.id : null);
+    } catch {
+      setStatus(t("error"));
+      return;
+    }
     if (!res.ok) {
       setStatus(t("error"));
       return;
@@ -444,11 +492,21 @@ export function useDrive() {
   async function moveNodes(ids: string[], parentId: string) {
     if (ids.length === 0 || ids.includes(parentId)) return;
     for (const id of ids) {
-      const res = await fetch(`/api/nodes/${id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ parentId }),
-      });
+      const moving = children.find((node) => node.id === id) ?? results.find((node) => node.id === id);
+      const vaultId = vaultIdFromCrumbs([...stack, folder].filter(Boolean) as NodeItem[]);
+      let res: Response;
+      try {
+        res = moving
+          ? await moveVaultNode(moving, parentId, moving.nameSealed ? vaultId : null)
+          : await fetch(`/api/nodes/${id}`, {
+              method: "PATCH",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ parentId }),
+            });
+      } catch {
+        setStatus(t("error"));
+        break;
+      }
       if (!res.ok) {
         setStatus(res.status === 409 ? t("fileExists") : t("error"));
         break;

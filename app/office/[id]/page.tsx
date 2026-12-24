@@ -20,7 +20,9 @@ export default function OfficePage() {
 
   useEffect(() => {
     const keep = () => {
-      if (document.visibilityState === "visible") void fetch("/api/nodes/unlock", { method: "POST" });
+      if (document.visibilityState !== "visible") return;
+      void fetch("/api/nodes/unlock", { method: "POST" });
+      void fetch("/api/auth/activity", { method: "POST" });
     };
     keep();
     const timer = window.setInterval(keep, 30_000);

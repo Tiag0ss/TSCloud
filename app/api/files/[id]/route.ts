@@ -29,7 +29,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     headers: {
       "content-type": access.node.contentSealed ? "application/octet-stream" : access.node.mime,
       ...(access.node.contentSealed ? {} : { "content-length": String(access.node.size) }),
-      "content-disposition": `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(access.node.name)}`,
+      "content-disposition": `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(access.node.name || "download")}`,
       "cache-control": "private, no-store",
       ...(access.node.contentSealed ? { "x-tscloud-sealed": "1", "x-tscloud-vault": vaultId ?? "" } : {}),
     },

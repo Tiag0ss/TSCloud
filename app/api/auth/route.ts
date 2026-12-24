@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readEncryptedAuthBody } from "@/lib/authEncryption";
-import { SESSION_COOKIE, MAX_PASSWORD_LENGTH } from "@/lib/config";
+import { SESSION_COOKIE, MAX_PASSWORD_LENGTH, SESSION_TTL_DAYS } from "@/lib/config";
 import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
 import { isUsername, looksLikeEmail, normalizeEmail } from "@/lib/identity";
@@ -228,6 +228,6 @@ async function issue(
 ) {
   const session = await createSession(id, sessionMeta(request));
   const res = json({ user: { id, username, role, email, totpEnabled } });
-  res.headers.append("set-cookie", sessionCookie(request, session.token, 30 * 24 * 60 * 60));
+  res.headers.append("set-cookie", sessionCookie(request, session.token, SESSION_TTL_DAYS * 24 * 60 * 60));
   return res;
 }

@@ -16,8 +16,8 @@ export async function requireOauth(request: Request, scope: OauthScope) {
   const header = request.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const user = await userFromAccessToken(token);
-  if (!user) return { error: corsJson({ error: "unauthorized" }, 401) };
-  if (!hasScope(user.scope, scope)) return { error: corsJson({ error: "forbidden" }, 403) };
+  if (!user) return { error: await corsJson(request, { error: "unauthorized" }, 401) };
+  if (!hasScope(user.scope, scope)) return { error: await corsJson(request, { error: "forbidden" }, 403) };
   return { user };
 }
 

@@ -30,7 +30,9 @@ export async function GET(request: Request) {
     if (!node.parentId && node.ownerId === auth.user.id && !node.name) continue;
     const lockedFolder = await ancestorLocked(auth.user.sessionId, node);
     if (lockedFolder && lockedFolder.id !== node.id) continue;
-    if (!node.name.toLocaleLowerCase("pt-PT").includes(localeNeedle)) continue;
+    if (node.nameSealed) {
+      if (lockedFolder && lockedFolder.id !== node.id) continue;
+    } else if (!node.name.toLocaleLowerCase("pt-PT").includes(localeNeedle)) continue;
     const access = (await resolveAccess(auth.user.id, node)) ?? "read";
     let ownerName = owners.get(node.ownerId);
     if (!ownerName) {

@@ -5,7 +5,7 @@ import net from "node:net";
 import path from "node:path";
 import { deleteNode, downloadFile, makeFolder, renameNode, snapshot, uploadFile } from "./api.mjs";
 import { cacheRoot, normalizeRel, underSkipped } from "./paths.mjs";
-import { openRemoteFile, sealLocalFile } from "./vaultSession.mjs";
+import { openRemoteFile, sealLocalFile, sealLocalName } from "./vaultSession.mjs";
 
 function sha(buf) {
   return createHash("sha256").update(buf).digest("hex");
@@ -144,7 +144,10 @@ export function createDrive(account, onSync = () => {}) {
     const buf = await readFile(cachePath(rel));
     const node = state.nodes.get(rel);
     const sealed = sealLocalFile(account.id, state.protected, rel, buf);
-    const data = await uploadFile(account, rel, sealed.buf, node?.version ?? 0, sealed.extra);
+    const parent = parentOf(rel);
+    const parentId = parent ? state.nodes.get(parent)?.id : state.rootId;
+    const nameExtra = sealLocalName(account.id, state.protected, rel, parentId, baseOf(rel));
+    const data = await uploadFile(account, rel, sealed.buf, node?.version ?? 0, { ...sealed.extra, ...nameExtra });
     state.dirty.delete(rel);
     onSync({ action: "upload", path: rel });
     await refresh();
@@ -261,7 +264,9 @@ export function createDrive(account, onSync = () => {}) {
     }
     if (request.op === "mkdir") {
       if (!rel || state.nodes.has(rel)) return { ok: false, error: "EEXIST" };
-      await makeFolder(account, rel);
+      const parent = parentOf(rel);
+      const parentId = parent ? state.nodes.get(parent)?.id : state.rootId;
+      await makeFolder(account, rel, sealLocalName(account.id, state.protected, rel, parentId, baseOf(rel)));
       await refresh();
       return { ok: true };
     }
@@ -293,8 +298,19 @@ export function createDrive(account, onSync = () => {}) {
       const parentId = destParent ? state.nodes.get(destParent)?.id : state.rootId;
       if (destParent && !parentId) return { ok: false, error: "ENOENT" };
       const sameParent = parentOf(from) === destParent;
-      await renameNode(account, node.id, sameParent ? destName : destName, sameParent ? undefined : parentId);
-      if (!sameParent && baseOf(from) !== destName) await renameNode(account, node.id, destName);
+      const extra = node.nameSealed
+        ? sealLocalName(account.id, state.protected, to, parentId, destName)
+        : {};
+      await renameNode(
+        account,
+        node.id,
+        node.nameSealed ? "" : destName,
+        sameParent ? undefined : parentId,
+        node.nameSealed ? { sealedName: extra.sealedName, nameHash: extra.nameHash } : {},
+      );
+      if (!sameParent && baseOf(from) !== destName) {
+        await renameNode(account, node.id, node.nameSealed ? "" : destName, undefined, node.nameSealed ? { sealedName: extra.sealedName, nameHash: extra.nameHash } : {});
+      }
       await refresh();
       return { ok: true };
     }
