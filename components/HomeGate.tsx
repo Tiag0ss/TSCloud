@@ -52,7 +52,7 @@ export function HomeGate() {
 
   if (gate === "loading") return <p className="flex min-h-full items-center justify-center text-muted-foreground">{t("loading")}</p>;
   if (gate === "setup") {
-    return <SetupScreen hasExistingData={hasExistingData} onLocked={() => setGate("locked")} />;
+    return <SetupScreen hasExistingData={hasExistingData} onInstalled={() => window.location.reload()} />;
   }
   if (gate === "locked") return <LockedScreen setupRequired={false} />;
   if (!user) {

@@ -43,13 +43,14 @@ export async function POST(request: Request) {
   if (action === "commit") {
     const password = readString(raw.password) ?? "";
     const confirm = readString(raw.confirm) ?? "";
-    const result = await commitInstall(password, confirm, raw.backupSaved === true);
+    const protect = raw.protect !== false;
+    const result = await commitInstall(password, confirm, raw.backupSaved === true, protect);
     if ("error" in result) {
       await noteFailure(attemptKey);
       const code = result.error === "setup_closed" ? 409 : 400;
       return json({ error: result.error }, code);
     }
-    return json({ ok: true, locked: true });
+    return json({ ok: true, locked: result.locked });
   }
 
   await noteFailure(attemptKey);

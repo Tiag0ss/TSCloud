@@ -9,14 +9,15 @@ import { useI18n } from "@/lib/i18n/provider";
 
 export function SetupScreen({
   hasExistingData,
-  onLocked,
+  onInstalled,
 }: {
   hasExistingData: boolean;
-  onLocked: () => void;
+  onInstalled: () => void;
 }) {
   const { t } = useI18n();
   const [mode, setMode] = useState<"generate" | "restore">(hasExistingData ? "restore" : "generate");
   const [restoreKey, setRestoreKey] = useState("");
+  const [protect, setProtect] = useState(true);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [masterKey, setMasterKey] = useState("");
@@ -28,11 +29,11 @@ export function SetupScreen({
   async function prepare(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    if (password.length < 8) {
+    if (protect && password.length < 8) {
       setError(t("passwordTooShort"));
       return;
     }
-    if (password !== confirm) {
+    if (protect && password !== confirm) {
       setError(t("setupPasswordMismatch"));
       return;
     }
@@ -71,14 +72,14 @@ export function SetupScreen({
       const res = await fetch("/api/setup", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "commit", password, confirm, backupSaved }),
+        body: JSON.stringify({ action: "commit", password, confirm, backupSaved, protect }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error === "setup_closed" ? t("setupClosed") : t("error"));
         return;
       }
-      onLocked();
+      onInstalled();
     } catch {
       setError(t("error"));
     } finally {
@@ -111,12 +112,14 @@ export function SetupScreen({
             mode={mode}
             hasExistingData={hasExistingData}
             restoreKey={restoreKey}
+            protect={protect}
             password={password}
             confirm={confirm}
             busy={busy}
             error={error}
             onMode={setMode}
             onRestoreKey={setRestoreKey}
+            onProtect={setProtect}
             onPassword={setPassword}
             onConfirm={setConfirm}
             onSubmit={prepare}

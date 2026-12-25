@@ -60,13 +60,13 @@ docker compose up --build
 
 `prepare-env.mjs` writes a `.env` file with generated database and ONLYOFFICE secrets. Do not share or commit that file. If `.env` already exists, the script leaves it unchanged.
 
-Open [http://127.0.0.1:43127](http://127.0.0.1:43127). On a new install, the installer asks you to generate a master key or restore it from a backup, then protect it with a password. Save the master key when it is shown: it appears only once. After that, unlock TSCloud from the console:
+Open [http://127.0.0.1:43127](http://127.0.0.1:43127). On a new install, the installer asks you to generate a master key or restore it from a backup. Save the master key when it is shown: it appears only once. Protecting the master key with a password is optional and is on by default. If you keep that option, unlock TSCloud from the console after each start:
 
 ```bash
 docker compose exec -it app npm run unlock
 ```
 
-Then create the first account. That account becomes the administrator.
+If you turn protection off, the master key stays in plaintext on disk and TSCloud starts unlocked. Then create the first account. That account becomes the administrator.
 
 Administrators must turn on two-factor authentication after the first sign-in. Save the recovery codes when they appear: they are shown only once, and they are required if the authenticator is lost. Until two-factor authentication is on, the drive stays closed.
 
@@ -150,14 +150,14 @@ Typical installs, as of December 2026. Nextcloud and Seafile are the default ins
 | --- | --- | --- | --- | --- | --- |
 | Files encrypted at rest by default | Yes, AES-256-GCM | No; server-side encryption is optional | No, for ordinary libraries | Yes, Microsoft-held keys | Yes, Google-held keys |
 | File and folder names encrypted by default | Yes | No | No | Provider can read names | Provider can read names |
-| Master key on disk | Wrapped with scrypt and AES-256-GCM; unlock from the console | Instance secret in `config.php` | Server can read ordinary libraries | Azure Key Vault, Microsoft-managed | Google KMS |
+| Master key on disk | Optional wrap with scrypt and AES-256-GCM; unlock from the console. Without wrap, the key stays in plaintext | Instance secret in `config.php` | Server can read ordinary libraries | Azure Key Vault, Microsoft-managed | Google KMS |
 | Area the server operator cannot open | Protected folders: client-side AES-GCM, names included | End-to-end encryption, optional | Encrypted libraries, optional; names stay visible | Personal Vault is a second sign-in, not end-to-end encryption | Client-side encryption is Workspace only |
-| Who can read ordinary files | The server, after unlock | The server administrator | The server administrator | Microsoft | Google |
+| Who can read ordinary files | The server, after unlock when the master key is wrapped | The server administrator | The server administrator | Microsoft | Google |
 | Two-factor authentication | TOTP; required for administrators | Available; administrator policy | Available | Microsoft account, passkeys | Google account, passkeys |
 | HTTPS | Set by the operator | Set by the operator | Set by the operator | Always | Always |
 | Synced files on the computer | Plaintext | Plaintext | Plaintext, unless the library is encrypted | Plaintext, Personal Vault can use BitLocker | Plaintext |
 
-TSCloud encrypts ordinary files for the server disk. After unlock, the server, an administrator, and ONLYOFFICE can read those files. Protected folders are the layer the server cannot open. Details are in [Security](#security) and [Protected folders](#protected-folders).
+TSCloud encrypts ordinary files for the server disk. When the master key is wrapped, the server reads those files after unlock. When it is not wrapped, the server can read them whenever it has the key file. An administrator and ONLYOFFICE can read ordinary files while the app is running. Protected folders are the layer the server cannot open. Details are in [Security](#security) and [Protected folders](#protected-folders).
 
 ## Drive
 
@@ -303,13 +303,13 @@ npm install
 npm run dev -- -H 127.0.0.1 -p 43127
 ```
 
-On a new install, complete the installer in the browser, then unlock from another terminal:
+On a new install, complete the installer in the browser. If you protected the master key, unlock from another terminal:
 
 ```bash
 npm run unlock
 ```
 
-On Windows the same command talks to the local named pipe. Do not put the unlock password in `.env`.
+On Windows the same command talks to the local named pipe. Do not put the unlock password in `.env`. If protection was left off, skip this step.
 
 Next.js reads `.env`. Useful variables:
 
@@ -318,7 +318,7 @@ Next.js reads `.env`. Useful variables:
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
 | `APP_PORT` | Host port for the TSCloud web app (default `43127`) |
 | `DATA_DIR` | Encrypted file store |
-| `MASTER_KEY_PATH` | Master key file. New installs store it wrapped. Existing plaintext hexadecimal keys keep working. |
+| `MASTER_KEY_PATH` | Master key file. The installer can wrap it or store a plaintext hexadecimal key. Existing plaintext keys keep working. |
 | `ONLYOFFICE_PORT` | Host port for ONLYOFFICE (default `8088`) |
 | `ONLYOFFICE_URL` | Editor URL used by the browser |
 | `ONLYOFFICE_INTERNAL_URL` | Editor URL used by the server |
@@ -372,7 +372,7 @@ Details are in [`docs/whats-new/README.md`](docs/whats-new/README.md).
 
 Encryption of ordinary files applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt ordinary files. Anyone missing the master key cannot recover them.
 
-New installs keep the master key wrapped on disk. The unlock password is never stored. After each start, the browser only shows that TSCloud is locked until `npm run unlock` succeeds. Older installs whose `master.key` is still a 64-character hexadecimal value continue to start unlocked.
+The installer can wrap the master key with a password, or leave it in plaintext. Wrapping is on by default. When the key is wrapped, the unlock password is never stored, and after each start the browser only shows that TSCloud is locked until `npm run unlock` succeeds. When protection is off, `master.key` is a 64-character hexadecimal value and TSCloud starts unlocked. Older installs that already use that hexadecimal format continue to start unlocked.
 
 Protected folders add a second layer that depends on the folder password. Without that password, those files and the names inside the folder cannot be recovered. A backup of the server does not include forgotten folder passwords.
 

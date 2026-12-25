@@ -229,28 +229,35 @@ export async function prepareInstall(mode: "generate" | "restore", restoreKey?: 
   return {};
 }
 
-export async function commitInstall(password: string, confirm: string, backupSaved: boolean) {
+export async function commitInstall(password: string, confirm: string, backupSaved: boolean, protect: boolean) {
   await initMasterKey();
   const state = store();
   if (state.diskFormat !== "missing") return { error: "setup_closed" as const };
   if (!state.pending) return { error: "invalid" as const };
-  if (!protectionPasswordOk(password) || password !== confirm) return { error: "invalid" as const };
+  if (protect && (!protectionPasswordOk(password) || password !== confirm)) return { error: "invalid" as const };
   if (!backupSaved) return { error: "backup_required" as const };
-  const wrapped = await wrapMasterKey(state.pending, password);
+  const stored = protect ? await wrapMasterKey(state.pending, password) : state.pending.toString("hex");
   await ensureKeyDir();
   try {
-    await writeFile(masterKeyPath(), wrapped, { mode: 0o600, flag: "wx" });
+    await writeFile(masterKeyPath(), stored, { mode: 0o600, flag: "wx" });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST") return { error: "setup_closed" as const };
     throw error;
   }
   await chmod(masterKeyPath(), 0o600);
-  state.pending.fill(0);
-  state.pending = null;
-  state.unlocked = null;
-  state.diskFormat = "wrapped";
+  if (protect) {
+    state.pending.fill(0);
+    state.pending = null;
+    state.unlocked = null;
+    state.diskFormat = "wrapped";
+  } else {
+    state.unlocked = Buffer.from(state.pending);
+    state.pending.fill(0);
+    state.pending = null;
+    state.diskFormat = "legacy";
+  }
   state.initPromise = Promise.resolve();
-  return { ok: true as const };
+  return { ok: true as const, locked: protect };
 }
 
 export async function unlockWithPassword(password: string) {
