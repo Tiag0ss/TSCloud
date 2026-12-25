@@ -2,73 +2,14 @@
 <html lang="pt-PT">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'" />
     <title>TSCloud</title>
+    <link rel="stylesheet" href="./tsui.css" />
     <link rel="stylesheet" href="./style.css" />
+    <script src="./theme-early.js"></script>
   </head>
   <body>
-    <nav class="menubar" aria-label="TSCloud">
-      <div class="menu">
-        <button type="button" class="menu-button" data-menu="account" data-i18n="menuAccount">Conta</button>
-        <div class="dropdown" hidden>
-          <button type="button" id="menu-add" data-i18n="add">Adicionar conta</button>
-          <button type="button" id="menu-quit" data-i18n="quit">Sair</button>
-        </div>
-      </div>
-      <button type="button" class="menu-button" id="menu-options" data-i18n="menuOptions">Opções</button>
-      <select id="language" class="language-select" aria-label="Língua"></select>
-      <div class="window-controls">
-        <button type="button" id="win-min" data-i18n-label="minimize" aria-label="Minimizar" title="Minimizar">–</button>
-        <button type="button" id="win-max" data-i18n-label="maximize" aria-label="Maximizar" title="Maximizar">□</button>
-        <button type="button" id="win-close" class="close" data-i18n-label="closeWindow" aria-label="Fechar" title="Fechar">×</button>
-      </div>
-    </nav>
-    <p id="status" class="status" role="status"></p>
-    <ul id="accounts"></ul>
-    <dialog id="history-dialog">
-      <div class="panel">
-        <h2 data-i18n="history">Histórico de sincronização</h2>
-        <label><span data-i18n="menuAccount">Conta</span>
-          <select id="history-account"></select>
-        </label>
-        <ul id="history"></ul>
-        <div class="actions">
-          <button type="button" id="history-close" data-i18n="closeWindow">Fechar</button>
-        </div>
-      </div>
-    </dialog>
-    <dialog id="options-dialog">
-      <div class="panel">
-        <h2 data-i18n="menuOptions">Opções</h2>
-        <label class="notify"><input id="notifications" type="checkbox" checked /> <span data-i18n="notifications">Notificações</span></label>
-        <div class="actions">
-          <button type="button" id="options-close" data-i18n="closeWindow">Fechar</button>
-        </div>
-      </div>
-    </dialog>
-    <dialog id="form">
-      <form method="dialog" id="account-form">
-        <h2 id="account-form-title" data-i18n="newAccount">Nova conta</h2>
-        <label><span data-i18n="name">Nome</span> <input name="label" required /></label>
-        <label><span data-i18n="server">Servidor</span> <input name="server" value="http://127.0.0.1:43127" required /></label>
-        <label><span data-i18n="username">Utilizador ou email</span> <input name="username" required /></label>
-        <label><span data-i18n="password">Palavra-passe</span> <input name="password" type="password" autocomplete="current-password" required /></label>
-        <p class="hint" id="password-keep" data-i18n="passwordKeep" hidden>Deixe em branco para manter a sessão actual.</p>
-        <label id="totp-field" hidden><span data-i18n="totp">Código de autenticação</span> <input name="totp" autocomplete="one-time-code" /></label>
-        <label><span data-i18n="folder">Pasta</span> <span class="row"><input name="folder" /><button type="button" id="pick" data-i18n="choose">Escolher</button></span></label>
-        <p class="hint" data-i18n="folderHint">Se deixar em branco, a pasta fica em ~/TSCloud/ e usa este nome.</p>
-        <label><span data-i18n="mode">Modo</span>
-          <select name="mode">
-            <option value="drive" data-i18n="drive">Unidade virtual</option>
-            <option value="folder" data-i18n="syncFolder">Pasta sincronizada</option>
-          </select>
-        </label>
-        <div class="actions">
-          <button type="button" id="cancel" data-i18n="cancel">Cancelar</button>
-          <button type="submit" value="save" id="save" data-i18n="save">Guardar</button>
-        </div>
-      </form>
-    </dialog>
+    <div id="root"></div>
     <script src="./app.js"></script>
   </body>
 </html>

@@ -98,6 +98,30 @@ function validServer(server) {
   }
 }
 
+function loginFailure(error) {
+  const code = error instanceof Error ? error.message : "";
+  if (code === "totp_required") return { error: "totp_required", challenge: error.challenge };
+  if (code === "encryption_session") return { error: "encryption" };
+  if (
+    code === "bad_totp" ||
+    code === "too_many" ||
+    code === "totp_setup_required" ||
+    code === "locked" ||
+    code === "disabled" ||
+    code === "credentials" ||
+    code === "encryption"
+  ) {
+    return { error: code };
+  }
+  if (error instanceof TypeError) return { error: "sync" };
+  return { error: "login_failed" };
+}
+
+function startFailure(error) {
+  const code = error instanceof Error ? error.message : "";
+  return { error: code === "missing_helper" || code === "mount_failed" ? code : "start_failed" };
+}
+
 async function windowExpanded() {
   if (!windowRef || windowRef.isDestroyed()) return false;
   if (windowRef.isFullScreen()) return true;
@@ -331,6 +355,8 @@ function localePayload() {
         "protectedSession", "protectedAlwaysOn", "protectedSessionOn", "protectedRevoke", "protectedRevokeSession",
         "protectedStopAlways", "protectedConfirm", "folderPassword", "bad_password", "too_many", "unlock_failed", "sync",
         "totp", "totp_required", "totp_setup_required", "bad_totp",
+        "credentials", "locked", "disabled", "encryption", "continue", "recoveryCode",
+        "useRecoveryCode", "useAuthenticatorCode", "showPassword", "hidePassword",
       ].map((key) => [key, translate(locale, key)]),
     ),
   };
@@ -395,23 +421,28 @@ ipcMain.handle("accounts:add", async (_event, payload) => {
   const folder = path.resolve(String(payload?.folder || "").trim() || defaultFolder(name));
   const mode = payload?.mode === "folder" ? "folder" : "drive";
   if (!name || !validServer(server) || !username || (!password && !challenge)) return { error: "need_fields" };
+  let session;
   try {
-    const session = await login(server, username, password, name, challenge ? { challenge, totp } : {});
-    const accounts = await loadAccounts();
-    if (accounts.some((account) => (account.name || account.username) === name)) return { error: "name_taken" };
-    if (accounts.some((account) => account.folder === folder)) return { error: "folder_taken" };
-    const account = { id: randomUUID(), name, server, username, token: session.token, folder, mode, folderUnlocks: [] };
-    accounts.push(account);
-    await saveAccounts(accounts);
-    await runtime.start(account);
-    await refreshTray();
-    return { ok: true };
+    session = await login(server, username, password, name, challenge ? { challenge, totp } : {});
   } catch (error) {
-    const code = error instanceof Error ? error.message : "";
-    if (code === "totp_required") return { error: "totp_required", challenge: error.challenge };
-    if (code === "bad_totp" || code === "too_many") return { error: code };
-    return { error: "login_failed" };
+    return loginFailure(error);
   }
+  const accounts = await loadAccounts();
+  if (accounts.some((account) => (account.name || account.username) === name)) return { error: "name_taken" };
+  if (accounts.some((account) => account.folder === folder)) return { error: "folder_taken" };
+  const account = { id: randomUUID(), name, server, username, token: session.token, folder, mode, folderUnlocks: [] };
+  accounts.push(account);
+  await saveAccounts(accounts);
+  try {
+    await runtime.start(account);
+  } catch (error) {
+    await runtime.stop(account.id);
+    await saveAccounts((await loadAccounts()).filter((item) => item.id !== account.id));
+    await refreshTray();
+    return startFailure(error);
+  }
+  await refreshTray();
+  return { ok: true };
 });
 
 ipcMain.handle("accounts:update", async (_event, payload) => {
@@ -439,10 +470,7 @@ ipcMain.handle("accounts:update", async (_event, payload) => {
       const session = await login(server, username, password, name, challenge ? { challenge, totp } : {});
       token = session.token;
     } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      if (code === "totp_required") return { error: "totp_required", challenge: error.challenge };
-      if (code === "bad_totp" || code === "too_many") return { error: code };
-      return { error: "login_failed" };
+      return loginFailure(error);
     }
   }
   const wasRunning = runtime.status().some((item) => item.id === id);
@@ -713,6 +741,7 @@ app.whenReady().then(async () => {
   }
   createTray();
   await createWindow();
+  showWindow();
 });
 
 app.on("activate", () => showWindow());

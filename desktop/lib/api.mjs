@@ -17,10 +17,13 @@ export async function login(server, username, password, name, extra = {}) {
     throw error;
   }
   if (res.status === 401 && data.error === "totp") throw new Error("bad_totp");
+  if (res.status === 401 && data.error === "credentials") throw new Error("credentials");
   if (res.status === 403 && data.error === "locked") throw new Error("locked");
+  if (res.status === 403 && data.error === "disabled") throw new Error("disabled");
   if (res.status === 403 && data.error === "totp_setup_required") throw new Error("totp_setup_required");
   if (res.status === 429) throw new Error("too_many");
   if (res.status === 400 && data.error === "encryption_required") throw new Error("encryption");
+  if (extra.challenge && res.status === 400) throw new Error("bad_totp");
   if (!res.ok) throw new Error("login");
   return data;
 }

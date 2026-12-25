@@ -24,6 +24,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   app:
+    image: ${TSCLOUD_IMAGE:-tiag0ss/tscloud:latest}
     build: .
     ports:
       - "${APP_PORT:-43127}:${APP_PORT:-43127}"

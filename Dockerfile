@@ -10,7 +10,11 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN node scripts/copy-swagger.mjs && npm run build && rm -f .next/standalone/.env .next/standalone/.env.production
+RUN node scripts/copy-swagger.mjs \
+  && npm run build \
+  && rm -f .next/standalone/.env .next/standalone/.env.production \
+  && rm -rf .next/standalone/public \
+  && find .next/standalone -name '*.map' -delete
 
 FROM node:26-bookworm-slim AS runner
 WORKDIR /app

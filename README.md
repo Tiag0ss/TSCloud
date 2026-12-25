@@ -44,6 +44,7 @@
 - [Run without Docker](#run-without-docker)
 - [HTTPS](#https)
 - [Development](#development)
+- [Docker image and deploy](#docker-image-and-deploy)
 - [Release](#release)
 - [Security](#security)
 - [Backup](#backup)
@@ -354,9 +355,26 @@ HTTPS can terminate in two ways:
 | `npm run whats-new:generate` | Refresh `docs/whats-new/changelog.json` |
 | `npm start` in `desktop/` | Run the desktop client without packaging |
 
+## Docker image and deploy
+
+`./docker-build.sh` reads `version` from `package.json`, builds the image, and always tags both `tiag0ss/tscloud:<version>` and `tiag0ss/tscloud:latest`. It then pushes those two tags. Set `SKIP_PUSH=1` to keep the tags local.
+
+```bash
+./docker-build.sh
+```
+
+`./deploy.sh` starts the Compose stack from `tiag0ss/tscloud:latest` and waits for `/health`. Use `BUILD=1` to build first, or `PULL=1` to pull the version and `latest` tags from Docker Hub.
+
+```bash
+BUILD=1 ./deploy.sh
+PULL=1 ./deploy.sh
+```
+
+Set `DOCKER_USERNAME` if the image should live under another Docker Hub account. Override `TSCLOUD_TAG` to run the version tag instead of `latest`. `docker compose up --build` still builds from the local Dockerfile.
+
 ## Release
 
-A `V*` tag starts the Woodpecker pipeline. It lints and typechecks the app, builds the Linux AppImage and the Windows installer, then publishes `tiag0ss/tscloud`. The clients are copied into the image so the sync downloads stay available after deploy.
+A `V*` tag starts the Woodpecker pipeline. It lints and typechecks the app, builds the Linux AppImage and the Windows installer, then publishes `tiag0ss/tscloud` with the same `latest` and version tags. The clients are copied into the image so the sync downloads stay available after deploy.
 
 Release notes follow `package.json`, not the Git tag:
 

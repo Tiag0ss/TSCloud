@@ -8,6 +8,7 @@
     "electron/**",
     "lib/**",
     "ui/**",
+    "!ui/src/**",
     "client.mjs",
     "package.json"
   ],

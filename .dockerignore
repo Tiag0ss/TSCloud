@@ -1,6 +1,7 @@
 node_modules
 .next
 .git
+.gitignore
 .env
 .env.*
 !.env.example
@@ -8,4 +9,13 @@ data
 keys
 certs
 desktop
+docs/readme
+.cursor
+.claude
+deploy
+coverage
+*.tsbuildinfo
 npm-debug.log*
+docker-build.sh
+deploy.sh
+AGENTS.md

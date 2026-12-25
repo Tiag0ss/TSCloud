@@ -9,11 +9,12 @@
   "desktopName": "TSCloud",
   "type": "module",
   "scripts": {
-    "start": "electron .",
+    "build:ui": "node scripts/build-ui.mjs",
+    "start": "npm run build:ui && electron .",
     "headless": "node client.mjs --headless",
     "build:native": "node scripts/build-native.mjs",
-    "dist:linux": "npm run build:native && electron-builder --linux AppImage --x64 && node scripts/copy-linux.mjs",
-    "dist:win": "node scripts/build-windows.mjs"
+    "dist:linux": "npm run build:ui && npm run build:native && electron-builder --linux AppImage --x64 && node scripts/copy-linux.mjs",
+    "dist:win": "npm run build:ui && node scripts/build-windows.mjs"
   },
   "build": {
     "appId": "app.tscloud.desktop",
@@ -25,6 +26,7 @@
       "electron/**",
       "lib/**",
       "ui/**",
+      "!ui/src/**",
       "client.mjs",
       "package.json"
     ],
@@ -64,9 +66,17 @@
       "artifactName": "TSCloud-x86_64.AppImage"
     }
   },
+  "dependencies": {
+    "@tiag0ss/tsui": "file:../vendor/tiag0ss-tsui-0.1.0.tgz",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
   "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
     "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.12"
   },
   "overrides": {
     "minimatch": "11.0.22",
