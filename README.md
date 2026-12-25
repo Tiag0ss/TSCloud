@@ -33,6 +33,7 @@
 - [Quick start](#quick-start)
 - [Gallery](#gallery)
 - [Features](#features)
+- [Comparison](#comparison)
 - [Drive](#drive)
 - [Protected folders](#protected-folders)
 - [Sharing](#sharing)
@@ -59,7 +60,13 @@ docker compose up --build
 
 `prepare-env.mjs` writes a `.env` file with generated database and ONLYOFFICE secrets. Do not share or commit that file. If `.env` already exists, the script leaves it unchanged.
 
-Open [http://127.0.0.1:43127](http://127.0.0.1:43127) and create the first account. That account becomes the administrator.
+Open [http://127.0.0.1:43127](http://127.0.0.1:43127). On a new install, the installer asks you to generate a master key or restore it from a backup, then protect it with a password. Save the master key when it is shown: it appears only once. After that, unlock TSCloud from the console:
+
+```bash
+docker compose exec -it app npm run unlock
+```
+
+Then create the first account. That account becomes the administrator.
 
 Administrators must turn on two-factor authentication after the first sign-in. Save the recovery codes when they appear: they are shown only once, and they are required if the authenticator is lost. Until two-factor authentication is on, the drive stays closed.
 
@@ -75,7 +82,7 @@ The stack starts three services:
 
 ONLYOFFICE can take a few minutes to become ready on first start. Until then, Office files can still be downloaded.
 
-Health is exposed at [http://127.0.0.1:43127/health](http://127.0.0.1:43127/health).
+Health is exposed at [http://127.0.0.1:43127/health](http://127.0.0.1:43127/health). The response stays HTTP 200 while the app is locked or waiting for installation, and includes `locked` and `setupRequired`.
 
 ## Gallery
 
@@ -116,6 +123,41 @@ Health is exposed at [http://127.0.0.1:43127/health](http://127.0.0.1:43127/heal
 | **API** | OAuth2 with PKCE, Swagger at `/docs`, file list, download, and upload of ordinary files |
 | **i18n** | Portuguese, English, Spanish, and French |
 | **Theme** | `system` / `light` / `dark`, palettes `synapse` · `catppuccin` · `ocean` · `forest` · `ledger` · `ember` |
+
+## Comparison
+
+Typical installs, as of December 2026. Nextcloud and Seafile are the default install, without optional encryption modules. OneDrive and Google Drive are consumer accounts. Optional extras can close some gaps; they are marked as optional.
+
+### Features
+
+| | TSCloud | Nextcloud | Seafile | OneDrive | Google Drive |
+| --- | --- | --- | --- | --- | --- |
+| Hosting | Self-hosted | Self-hosted | Self-hosted | Microsoft cloud | Google cloud |
+| Web drive | Yes | Yes | Yes | Yes | Yes |
+| Desktop sync | Windows and Linux | Windows, macOS, Linux | Windows, macOS, Linux | Windows and macOS | Windows and macOS |
+| Virtual drive | Yes, default desktop mode | Virtual files on Windows and macOS; Linux in recent clients | SeaDrive | Files On-Demand | Drive for desktop |
+| Mobile apps | No | Yes | Yes | Yes | Yes |
+| Browser Office editing | ONLYOFFICE, included | Collabora or ONLYOFFICE, optional | ONLYOFFICE or Collabora, optional | Office on the web | Docs, Sheets, Slides |
+| Preview, history, recycle bin | Yes | Yes | Yes | Yes | Yes |
+| Account shares and public links | Yes; password and expiry on links | Yes | Yes | Yes | Yes |
+| Quotas | Yes | Yes | Yes | Plan storage | Plan storage |
+| Public file API | OAuth2 with PKCE | WebDAV and OCS | REST API | Microsoft Graph | Drive API |
+| Calendar, contacts, chat | No | Apps | Wiki, with SeaDoc; no calendar or chat | Linked Microsoft apps | Linked Google apps |
+
+### Security
+
+| | TSCloud | Nextcloud | Seafile | OneDrive | Google Drive |
+| --- | --- | --- | --- | --- | --- |
+| Files encrypted at rest by default | Yes, AES-256-GCM | No; server-side encryption is optional | No, for ordinary libraries | Yes, Microsoft-held keys | Yes, Google-held keys |
+| File and folder names encrypted by default | Yes | No | No | Provider can read names | Provider can read names |
+| Master key on disk | Wrapped with scrypt and AES-256-GCM; unlock from the console | Instance secret in `config.php` | Server can read ordinary libraries | Azure Key Vault, Microsoft-managed | Google KMS |
+| Area the server operator cannot open | Protected folders: client-side AES-GCM, names included | End-to-end encryption, optional | Encrypted libraries, optional; names stay visible | Personal Vault is a second sign-in, not end-to-end encryption | Client-side encryption is Workspace only |
+| Who can read ordinary files | The server, after unlock | The server administrator | The server administrator | Microsoft | Google |
+| Two-factor authentication | TOTP; required for administrators | Available; administrator policy | Available | Microsoft account, passkeys | Google account, passkeys |
+| HTTPS | Set by the operator | Set by the operator | Set by the operator | Always | Always |
+| Synced files on the computer | Plaintext | Plaintext | Plaintext, unless the library is encrypted | Plaintext, Personal Vault can use BitLocker | Plaintext |
+
+TSCloud encrypts ordinary files for the server disk. After unlock, the server, an administrator, and ONLYOFFICE can read those files. Protected folders are the layer the server cannot open. Details are in [Security](#security) and [Protected folders](#protected-folders).
 
 ## Drive
 
@@ -261,6 +303,14 @@ npm install
 npm run dev -- -H 127.0.0.1 -p 43127
 ```
 
+On a new install, complete the installer in the browser, then unlock from another terminal:
+
+```bash
+npm run unlock
+```
+
+On Windows the same command talks to the local named pipe. Do not put the unlock password in `.env`.
+
 Next.js reads `.env`. Useful variables:
 
 | Variable | Purpose |
@@ -268,7 +318,7 @@ Next.js reads `.env`. Useful variables:
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
 | `APP_PORT` | Host port for the TSCloud web app (default `43127`) |
 | `DATA_DIR` | Encrypted file store |
-| `MASTER_KEY_PATH` | Master key file |
+| `MASTER_KEY_PATH` | Master key file. New installs store it wrapped. Existing plaintext hexadecimal keys keep working. |
 | `ONLYOFFICE_PORT` | Host port for ONLYOFFICE (default `8088`) |
 | `ONLYOFFICE_URL` | Editor URL used by the browser |
 | `ONLYOFFICE_INTERNAL_URL` | Editor URL used by the server |
@@ -297,6 +347,7 @@ HTTPS can terminate in two ways:
 | Script | Purpose |
 | --- | --- |
 | `npm run dev` | Next.js development server |
+| `npm run unlock` | Unlock a wrapped master key from the console |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript |
 | `npm run build` | Production build |
@@ -321,6 +372,8 @@ Details are in [`docs/whats-new/README.md`](docs/whats-new/README.md).
 
 Encryption of ordinary files applies to the server disk. A synced folder on a computer stays in plaintext. Anyone who has the MySQL dump, the data folder, **and** the master key can decrypt ordinary files. Anyone missing the master key cannot recover them.
 
+New installs keep the master key wrapped on disk. The unlock password is never stored. After each start, the browser only shows that TSCloud is locked until `npm run unlock` succeeds. Older installs whose `master.key` is still a 64-character hexadecimal value continue to start unlocked.
+
 Protected folders add a second layer that depends on the folder password. Without that password, those files and the names inside the folder cannot be recovered. A backup of the server does not include forgotten folder passwords.
 
 Keep `.env`, `data/`, `keys/`, and `certs/` out of git and out of image builds. Do not publish those files.
@@ -329,6 +382,8 @@ While an Office document is open, ONLYOFFICE keeps a temporary working copy. On 
 
 Sign-in payloads are encrypted in transit at the application layer. Browser cookies, CSRF checks, account lockout, and security headers apply to the web app. Script CSP uses a per-request nonce. Sessions, device tokens, and the public-API CORS rules are described in [Profile](#profile) and [API](#api).
 
+A comparison with Nextcloud, Seafile, OneDrive, and Google Drive is in [Comparison](#comparison).
+
 ## Backup
 
 Copy these together:
@@ -336,8 +391,9 @@ Copy these together:
 - the MySQL database
 - the data folder (`data/files` or the `cloud-data` volume)
 - the master key (`keys/master.key` or the `cloud-keys` volume)
+- the unlock password, stored separately from the server, when the master key is wrapped
 
-Without the master key, files cannot be recovered. A backup of only one of the three pieces is not enough.
+Without the master key, files cannot be recovered. A wrapped key also needs the unlock password after each start. Keep the hexadecimal backup shown by the installer as well: it is the master key itself. A backup of only one of these pieces is not enough.
 
 Protected-folder passwords are not stored on the server. Keep those passwords separately. Without them, the files inside those folders cannot be restored from the backup.
 

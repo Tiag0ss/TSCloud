@@ -4,21 +4,36 @@ import { useEffect, useState } from "react";
 import { AuthScreen } from "@/components/AuthScreen";
 import { DriveApp } from "@/components/DriveApp";
 import { EmailRequired } from "@/components/EmailRequired";
+import { LockedScreen } from "@/components/LockedScreen";
+import { SetupScreen } from "@/components/SetupScreen";
 import { TotpRequired } from "@/components/TotpRequired";
 import { useI18n } from "@/lib/i18n/provider";
 
 type SessionUser = { username: string; role: "user" | "admin"; email: string | null; totpSetupRequired: boolean };
+type Gate = "loading" | "setup" | "locked" | "app";
 
 export function HomeGate() {
   const { t } = useI18n();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [registrationOpen, setRegistrationOpen] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [hasExistingData, setHasExistingData] = useState(false);
+  const [gate, setGate] = useState<Gate>("loading");
 
   useEffect(() => {
-    fetch("/api/auth")
+    fetch("/api/setup")
       .then((res) => res.json())
-      .then((data) => {
+      .then(async (status) => {
+        setHasExistingData(status.hasExistingData === true);
+        if (status.setupRequired === true) {
+          setGate("setup");
+          return;
+        }
+        if (status.locked === true) {
+          setGate("locked");
+          return;
+        }
+        const res = await fetch("/api/auth");
+        const data = await res.json();
         setUser(
           data.user
             ? {
@@ -30,12 +45,16 @@ export function HomeGate() {
             : null,
         );
         setRegistrationOpen(data.registrationOpen === true);
-        setReady(true);
+        setGate("app");
       })
-      .catch(() => setReady(true));
+      .catch(() => setGate("app"));
   }, []);
 
-  if (!ready) return <p className="flex min-h-full items-center justify-center text-muted-foreground">{t("loading")}</p>;
+  if (gate === "loading") return <p className="flex min-h-full items-center justify-center text-muted-foreground">{t("loading")}</p>;
+  if (gate === "setup") {
+    return <SetupScreen hasExistingData={hasExistingData} onLocked={() => setGate("locked")} />;
+  }
+  if (gate === "locked") return <LockedScreen setupRequired={false} />;
   if (!user) {
     return (
       <AuthScreen

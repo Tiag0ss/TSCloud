@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "unlock": "node scripts/unlock-master-key.mjs",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "whats-new:generate": "node scripts/generate-whats-new-changelog.mjs",

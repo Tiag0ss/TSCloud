@@ -1,10 +1,13 @@
 import { blobPath, decryptFile } from "@/lib/crypto";
 import { json } from "@/lib/http";
 import { errorMessage, logger } from "@/lib/logger";
+import { MasterKeyUnavailable, refuseIfMasterUnavailable } from "@/lib/masterKey";
 import { fileKeyOf, getNode } from "@/lib/nodes";
 import { verifyOfficeToken } from "@/lib/office";
 
 export async function GET(request: Request) {
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const token = new URL(request.url).searchParams.get("token") ?? "";
   try {
     const payload = await verifyOfficeToken(token);
@@ -28,6 +31,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
+    if (error instanceof MasterKeyUnavailable) return json({ error: error.code }, 503);
     logger.warn("office file token rejected", { error: errorMessage(error) });
     return json({ error: "forbidden" }, 403);
   }

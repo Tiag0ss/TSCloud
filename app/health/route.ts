@@ -1,3 +1,9 @@
+import { readMasterKeyStatus } from "@/lib/masterKey";
+
 export async function GET() {
-  return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+  const status = await readMasterKeyStatus();
+  return Response.json(
+    { ok: true, locked: status.locked, setupRequired: status.setupRequired },
+    { headers: { "cache-control": "no-store" } },
+  );
 }

@@ -29,6 +29,7 @@ COPY --from=builder --chown=app:app /app/.next/standalone ./
 COPY --from=builder --chown=app:app /app/.next/static ./.next/static
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY --chown=app:app tls-proxy.mjs docker-start.sh ./
+COPY --chown=app:app scripts/unlock-master-key.mjs ./scripts/unlock-master-key.mjs
 RUN chmod 755 /usr/local/bin/docker-entrypoint.sh docker-start.sh
 EXPOSE 43127 8443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \

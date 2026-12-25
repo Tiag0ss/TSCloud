@@ -4,6 +4,15 @@ import { MAX_PASSWORD_LENGTH } from "./config";
 const CURRENT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const LEGACY = { N: 16384, r: 8, p: 1 };
 
+export const SCRYPT_N = CURRENT.N;
+export const SCRYPT_R = CURRENT.r;
+export const SCRYPT_P = CURRENT.p;
+export const SCRYPT_MAXMEM = CURRENT.maxmem;
+
+export function deriveScrypt(password: string, salt: Buffer, params: { N: number; r: number; p: number; maxmem?: number } = CURRENT) {
+  return derive(password, salt, params);
+}
+
 export function passwordLengthOk(password: string) {
   return password.length > 0 && password.length <= MAX_PASSWORD_LENGTH;
 }

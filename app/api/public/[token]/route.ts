@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { blobPath, decryptFile, masterKey, sha256Hex } from "@/lib/crypto";
 import { json, refuseCrossSite } from "@/lib/http";
+import { refuseIfMasterUnavailable } from "@/lib/masterKey";
 import { findShareRecord, shareExpired } from "@/lib/shares";
 import {
   fileKeyOf,
@@ -49,6 +50,8 @@ async function shareUnlocked(request: Request, token: string, passwordHash: stri
 export async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const { token } = await context.params;
   const share = await findShareRecord(token);
   if (!share) return json({ error: "not_found" }, 404);
@@ -79,6 +82,8 @@ export async function POST(request: Request, context: { params: Promise<{ token:
 }
 
 export async function GET(request: Request, context: { params: Promise<{ token: string }> }) {
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const { token } = await context.params;
   const share = await findShareRecord(token);
   if (!share) return json({ error: "not_found" }, 404);
@@ -123,6 +128,8 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
 export async function PUT(request: Request, context: { params: Promise<{ token: string }> }) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const { token } = await context.params;
   const share = await findShareRecord(token);
   if (!share) return json({ error: "not_found" }, 404);

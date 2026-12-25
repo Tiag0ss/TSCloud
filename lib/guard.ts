@@ -1,13 +1,23 @@
 import { corsJson } from "./cors";
 import { json } from "./http";
 import { isGrantRoot, resolveAccess, type NodeAccess } from "./grants";
+import { readMasterKeyStatus } from "./masterKey";
 import { ancestorLocked, getNode, type NodeRow } from "./nodes";
 import { hasScope, userFromAccessToken, type OauthScope } from "./oauth";
 import { currentUser, type AuthUser } from "./session";
 import { allowsPendingTotp, totpSetupRequired } from "./totpPolicy";
 import { findUserById } from "./users";
 
+async function masterBlock() {
+  const status = await readMasterKeyStatus();
+  if (status.setupRequired) return "setup_required" as const;
+  if (status.locked) return "locked" as const;
+  return null;
+}
+
 export async function requireUser(request: Request) {
+  const blocked = await masterBlock();
+  if (blocked) return { error: json({ error: blocked }, 503) };
   const user = await currentUser(request);
   if (!user) return { error: json({ error: "unauthorized" }, 401) };
   if (!allowsPendingTotp(request) && (await totpSetupRequired(user.id))) {
@@ -17,6 +27,8 @@ export async function requireUser(request: Request) {
 }
 
 export async function requireOauth(request: Request, scope: OauthScope) {
+  const blocked = await masterBlock();
+  if (blocked) return { error: await corsJson(request, { error: blocked }, 503) };
   const header = request.headers.get("authorization");
   const token = header?.startsWith("Bearer ") ? header.slice(7).trim() : "";
   const user = await userFromAccessToken(token);

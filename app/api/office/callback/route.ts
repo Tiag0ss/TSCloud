@@ -1,6 +1,7 @@
 import { MAX_UPLOAD_BYTES } from "@/lib/config";
 import { json } from "@/lib/http";
 import { errorMessage, logger } from "@/lib/logger";
+import { refuseIfMasterUnavailable } from "@/lib/masterKey";
 import { getNode, writeFileNode } from "@/lib/nodes";
 import { officeRuntime } from "@/lib/officeSettings";
 import { UploadTooLarge } from "@/lib/upload";
@@ -84,6 +85,8 @@ async function* responseChunks(response: Response) {
 }
 
 export async function POST(request: Request) {
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const signed = await readCallback(request);
   if (!signed) return json({ error: 1 }, 403);
   const nodeId = new URL(request.url).searchParams.get("nodeId") ?? "";

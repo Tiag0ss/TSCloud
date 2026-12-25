@@ -26,7 +26,7 @@ export default function SharePage() {
       return;
     }
     if (!res.ok) {
-      setError(res.status === 410 ? t("shareExpired") : t("error"));
+      setError(res.status === 410 ? t("shareExpired") : res.status === 503 ? t("shareLocked") : t("error"));
       return;
     }
     setNeedsPassword(false);
@@ -45,7 +45,7 @@ export default function SharePage() {
         return;
       }
       if (!res.ok) {
-        setError(res.status === 410 ? t("shareExpired") : t("error"));
+        setError(res.status === 410 ? t("shareExpired") : res.status === 503 ? t("shareLocked") : t("error"));
         return;
       }
       setPayload(data);

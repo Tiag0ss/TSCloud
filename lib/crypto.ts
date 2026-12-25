@@ -1,34 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "node:crypto";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { CHUNK_SIZE, dataDir, masterKeyPath, MAX_UPLOAD_BYTES } from "./config";
-
-let masterPromise: Promise<Buffer> | null = null;
+import { CHUNK_SIZE, dataDir, MAX_UPLOAD_BYTES } from "./config";
+import { masterKeyBytes } from "./masterKey";
 
 export async function masterKey() {
-  masterPromise ??= loadMasterKey();
-  return masterPromise;
-}
-
-async function loadMasterKey() {
-  const file = masterKeyPath();
-  const dir = path.dirname(file);
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  await chmod(dir, 0o700);
-  try {
-    const raw = (await readFile(file, "utf8")).trim();
-    const key = Buffer.from(raw, "hex");
-    if (key.length !== 32) throw new Error("master key must be 32 bytes");
-    await chmod(file, 0o600);
-    return key;
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT") throw error;
-    const key = randomBytes(32);
-    await writeFile(file, key.toString("hex"), { mode: 0o600 });
-    await chmod(file, 0o600);
-    return key;
-  }
+  return masterKeyBytes();
 }
 
 export function newFileKey() {

@@ -1,4 +1,5 @@
 import { json, refuseCrossSite } from "@/lib/http";
+import { refuseIfMasterUnavailable } from "@/lib/masterKey";
 import { isUsername, looksLikeEmail, normalizeEmail } from "@/lib/identity";
 import { requestOrigin } from "@/lib/origin";
 import { requestPasswordReset } from "@/lib/passwordReset";
@@ -9,6 +10,8 @@ import { readJsonObject, readString } from "@/lib/validate";
 export async function POST(request: Request) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   await migrate();
   const body = await readJsonObject(request);
   if (!body) return json({ error: "invalid" }, 400);

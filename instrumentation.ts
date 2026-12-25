@@ -1,9 +1,12 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { migrate } = await import("./lib/schema");
-    const { masterKey, ensureDataDir } = await import("./lib/crypto");
+    const { ensureDataDir } = await import("./lib/crypto");
+    const { initMasterKey } = await import("./lib/masterKey");
+    const { startUnlockServer } = await import("./lib/masterUnlock");
     await migrate();
-    await masterKey();
     await ensureDataDir();
+    await initMasterKey();
+    await startUnlockServer();
   }
 }

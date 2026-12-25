@@ -20,6 +20,11 @@ export function masterKeyPath() {
   return path.resolve(/* turbopackIgnore: true */ process.env.MASTER_KEY_PATH?.trim() || "./keys/master.key");
 }
 
+export function masterUnlockPath() {
+  if (process.platform === "win32") return "\\\\.\\pipe\\tscloud-master";
+  return "/tmp/tscloud-master.sock";
+}
+
 export function onlyOfficeUrl() {
   return (process.env.ONLYOFFICE_URL?.trim() || "http://127.0.0.1:8088").replace(/\/$/, "");
 }

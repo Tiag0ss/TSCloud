@@ -3,6 +3,7 @@ import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { SESSION_COOKIE, MAX_PASSWORD_LENGTH, SESSION_TTL_DAYS } from "@/lib/config";
 import { requireUser } from "@/lib/guard";
 import { json, refuseCrossSite } from "@/lib/http";
+import { refuseIfMasterUnavailable } from "@/lib/masterKey";
 import { isUsername, looksLikeEmail, normalizeEmail } from "@/lib/identity";
 import { ensureRoot } from "@/lib/nodes";
 import { hashPassword, passwordNeedsRehash, verifyPassword } from "@/lib/password";
@@ -90,6 +91,9 @@ export async function POST(request: Request) {
     res.headers.append("set-cookie", sessionCookie(request, "", 0));
     return res;
   }
+
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
 
   const body = decryptBody(raw);
   if (!body) return json({ error: "encryption_required" }, 400);

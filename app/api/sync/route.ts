@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readEncryptedAuthBody } from "@/lib/authEncryption";
 import { json, refuseCrossSite } from "@/lib/http";
+import { refuseIfMasterUnavailable } from "@/lib/masterKey";
 import { ensureRoot } from "@/lib/nodes";
 import { hashPassword, passwordLengthOk, passwordNeedsRehash, verifyPassword } from "@/lib/password";
 import { clearFailures, clientAddress, noteFailure, tooManyAttempts } from "@/lib/attempts";
@@ -18,6 +19,8 @@ import { readJsonObject, readNumber, readString } from "@/lib/validate";
 export async function POST(request: Request) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   await migrate();
   const raw = await readJsonObject(request);
   if (!raw) return json({ error: "invalid" }, 400);
@@ -111,6 +114,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const user = await currentUser(request);
   if (!user) return json({ error: "unauthorized" }, 401);
   if (await totpSetupRequired(user.id)) return json({ error: "totp_setup_required" }, 403);
@@ -128,6 +133,8 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const unavailable = await refuseIfMasterUnavailable();
+  if (unavailable) return unavailable;
   const user = await currentUser(request);
   if (!user) return json({ error: "unauthorized" }, 401);
   if (await totpSetupRequired(user.id)) return json({ error: "totp_setup_required" }, 403);
