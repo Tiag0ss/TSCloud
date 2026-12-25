@@ -14,6 +14,25 @@ export type Account = {
   folder: string;
   mode: "drive" | "folder";
   running: boolean;
+  pending?: number;
+};
+
+export type SyncItem = {
+  id: string;
+  path: string;
+  op: string;
+  status: string;
+  sent: number;
+  size: number;
+  accountId?: string;
+};
+
+export type SyncStatus = {
+  pending: number;
+  busy: boolean;
+  error: boolean;
+  items: SyncItem[];
+  accounts: Array<{ accountId: string; pending: number; busy: boolean; error: boolean; items: SyncItem[] }>;
 };
 
 export type HistoryItem = {
@@ -55,6 +74,8 @@ export type TscloudBridge = {
   maximized: () => Promise<boolean>;
   onMaximized: (callback: (value: boolean) => void) => void;
   history: (accountId: string) => Promise<HistoryItem[]>;
+  syncStatus: () => Promise<SyncStatus>;
+  onSyncStatus: (callback: (status: SyncStatus) => void) => void;
   setNotifications: (enabled: boolean) => Promise<{ notifications: boolean }>;
   onHistory: (callback: (items: HistoryItem[]) => void) => void;
   onHistoryOpen: (callback: (accountId: string) => void) => void;

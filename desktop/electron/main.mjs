@@ -1,5 +1,6 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from "electron";
@@ -25,11 +26,39 @@ let windowRef = null;
 let optionsWindow = null;
 const historyWindows = new Map();
 const protectedWindows = new Map();
+let progressWindow = null;
 let tray = null;
+let lastSync = { pending: 0, busy: false, error: false, items: [], accounts: [] };
 let quitting = false;
 let stopped = false;
 let locale = "pt";
 let notifications = true;
+const launchedAppImage = process.env.APPIMAGE || "";
+const launchedAppImageMtime = appImageMtime(launchedAppImage);
+
+function appImageMtime(file) {
+  if (!file) return 0;
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+function scheduleAppImageRelaunch(appImage) {
+  const env = { ...process.env };
+  delete env.APPDIR;
+  delete env.APPIMAGE;
+  delete env.OWD;
+  delete env.ARGV0;
+  delete env.LD_LIBRARY_PATH;
+  const child = spawn(
+    "/bin/sh",
+    ["-c", 'while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; exec "$2" --no-sandbox', "tscloud-relaunch", String(process.pid), appImage],
+    { detached: true, stdio: "ignore", cwd: "/", env },
+  );
+  child.unref();
+}
 
 const ACTION_KEYS = {
   download: "syncDownload",
@@ -75,9 +104,17 @@ async function recordSync(event) {
 
 const runtime = createRuntime(() => {}, (event) => {
   void recordSync(event);
+}, (status) => {
+  lastSync = status;
+  void refreshTrayStatus();
+  for (const target of BrowserWindow.getAllWindows()) {
+    if (!target.isDestroyed()) target.webContents.send("sync:changed", status);
+  }
+  notifyAccountsChanged();
 });
 
 function publicAccount(account, running) {
+  const sync = lastSync.accounts.find((item) => item.accountId === account.id);
   return {
     id: account.id,
     server: account.server,
@@ -86,7 +123,49 @@ function publicAccount(account, running) {
     folder: account.folder,
     mode: account.mode,
     running: running.has(account.id),
+    pending: sync?.pending || 0,
   };
+}
+
+function fill(key, values) {
+  return translate(locale, key).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+}
+
+function trayTooltip() {
+  if (lastSync.error) return translate(locale, "trayError");
+  if (lastSync.busy || lastSync.pending) return fill("traySyncing", { count: lastSync.pending || lastSync.items.length });
+  return translate(locale, "trayIdle");
+}
+
+function trayImage() {
+  const image = nativeImage.createFromPath(iconPath()).resize({ width: 22, height: 22 });
+  if (!lastSync.busy && !lastSync.pending && !lastSync.error) return image;
+  const bitmap = Buffer.from(image.toBitmap());
+  const size = 22;
+  const color = lastSync.error ? [220, 70, 70, 255] : [70, 160, 230, 255];
+  for (let y = 15; y < 21; y += 1) {
+    for (let x = 15; x < 21; x += 1) {
+      const dx = x - 18;
+      const dy = y - 18;
+      if (dx * dx + dy * dy > 8) continue;
+      const offset = (y * size + x) * 4;
+      bitmap[offset] = color[2];
+      bitmap[offset + 1] = color[1];
+      bitmap[offset + 2] = color[0];
+      bitmap[offset + 3] = color[3];
+    }
+  }
+  return nativeImage.createFromBitmap(bitmap, { width: size, height: size });
+}
+
+async function refreshTrayStatus() {
+  if (!tray) return;
+  tray.setToolTip(trayTooltip());
+  try {
+    tray.setImage(trayImage());
+  } catch {
+    /* o ícone base continua visível se o bitmap falhar */
+  }
 }
 
 function validServer(server) {
@@ -118,8 +197,10 @@ function loginFailure(error) {
 }
 
 function startFailure(error) {
+  if (error instanceof TypeError) return { error: "sync" };
   const code = error instanceof Error ? error.message : "";
-  return { error: code === "missing_helper" || code === "mount_failed" ? code : "start_failed" };
+  if (code === "missing_helper" || code === "mount_failed" || code === "sync") return { error: code };
+  return { error: "start_failed" };
 }
 
 async function windowExpanded() {
@@ -257,6 +338,28 @@ function notifyProtectedChanged() {
   }
 }
 
+function openProgress() {
+  if (progressWindow && !progressWindow.isDestroyed()) {
+    progressWindow.show();
+    progressWindow.focus();
+    return;
+  }
+  progressWindow = panelWindow(560, 520);
+  progressWindow.on("closed", () => {
+    progressWindow = null;
+  });
+  revealPanel(progressWindow);
+  void progressWindow.loadFile(path.join(here, "../ui/progress.html"));
+}
+
+async function openActiveDrive() {
+  const accounts = await loadAccounts();
+  const running = new Set(runtime.status().map((item) => item.id));
+  const account = accounts.find((item) => running.has(item.id)) || accounts[0];
+  if (account?.folder) await shell.openPath(account.folder);
+  else showWindow();
+}
+
 function openOptions() {
   if (optionsWindow && !optionsWindow.isDestroyed()) {
     optionsWindow.show();
@@ -315,6 +418,7 @@ async function trayMenu() {
     });
   }
   items.push({ type: "separator" });
+  items.push({ label: translate(locale, "menuProgress"), click: () => openProgress() });
   items.push({ label: translate(locale, "menuOptions"), click: () => openOptions() });
   items.push({ label: translate(locale, "openApp"), click: () => showWindow() });
   items.push({
@@ -331,10 +435,11 @@ function createTray() {
   const image = nativeImage.createFromPath(iconPath());
   if (image.isEmpty()) throw new Error("Ícone do TSCloud em falta.");
   tray = new Tray(image.resize({ width: 22, height: 22 }));
-  tray.setToolTip("TSCloud");
+  tray.setToolTip(trayTooltip());
   void refreshTray();
+  void refreshTrayStatus();
   tray.on("click", () => {
-    void refreshTray().then(() => tray.popUpContextMenu());
+    void openActiveDrive();
   });
 }
 
@@ -357,6 +462,8 @@ function localePayload() {
         "totp", "totp_required", "totp_setup_required", "bad_totp",
         "credentials", "locked", "disabled", "encryption", "continue", "recoveryCode",
         "useRecoveryCode", "useAuthenticatorCode", "showPassword", "hidePassword",
+        "progress", "menuProgress", "updated", "syncing", "sending", "deleting", "renaming", "creatingFolder",
+        "waiting", "syncError", "retrying", "syncDone", "trayIdle", "traySyncing", "trayError", "sendingCount",
       ].map((key) => [key, translate(locale, key)]),
     ),
   };
@@ -482,10 +589,9 @@ ipcMain.handle("accounts:update", async (_event, payload) => {
     try {
       await runtime.start(account);
     } catch (error) {
-      const code = error instanceof Error ? error.message : "";
       await refreshTray();
       notifyAccountsChanged();
-      return { error: code === "missing_helper" || code === "mount_failed" ? code : "start_failed" };
+      return startFailure(error);
     }
   }
   await refreshTray();
@@ -511,9 +617,8 @@ ipcMain.handle("accounts:start", async (_event, id) => {
     await refreshTray();
     return { ok: true };
   } catch (error) {
-    const code = error instanceof Error ? error.message : "";
     await refreshTray();
-    return { error: code === "missing_helper" || code === "mount_failed" ? code : "start_failed" };
+    return startFailure(error);
   }
 });
 
@@ -652,6 +757,7 @@ ipcMain.handle("locale:set", async (_event, next) => {
   locale = next;
   await saveLocale(locale);
   await refreshTray();
+  await refreshTrayStatus();
   for (const target of BrowserWindow.getAllWindows()) {
     if (!target.isDestroyed()) target.webContents.send("locale:changed");
   }
@@ -659,6 +765,8 @@ ipcMain.handle("locale:set", async (_event, next) => {
 });
 
 ipcMain.handle("history:list", async (_event, accountId) => loadHistory(typeof accountId === "string" ? accountId : ""));
+
+ipcMain.handle("sync:status", async () => runtime.syncStatus());
 
 ipcMain.handle("notifications:set", async (_event, enabled) => {
   notifications = Boolean(enabled);
@@ -727,7 +835,33 @@ ipcMain.handle("folder:open", async (_event, folder) => {
   return { ok: true };
 });
 
+const gotLock = app.requestSingleInstanceLock({
+  appImage: launchedAppImage,
+  mtime: launchedAppImageMtime,
+});
+if (!gotLock) {
+  app.exit(0);
+} else {
+  app.on("second-instance", (_event, _argv, _cwd, data) => {
+    const incoming = typeof data?.appImage === "string" ? data.appImage : "";
+    const incomingMtime = Number(data?.mtime) || appImageMtime(incoming);
+    const replaced = Boolean(
+      incoming &&
+        existsSync(incoming) &&
+        incomingMtime > launchedAppImageMtime + 500,
+    );
+    if (replaced) {
+      quitting = true;
+      scheduleAppImageRelaunch(incoming);
+      app.quit();
+      return;
+    }
+    showWindow();
+  });
+}
+
 app.whenReady().then(async () => {
+  if (!gotLock) return;
   Menu.setApplicationMenu(null);
   locale = await loadLocale(app.getLocale());
   notifications = await loadNotifications();

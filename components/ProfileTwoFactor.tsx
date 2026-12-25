@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { Button, Field, Modal, PasswordInput, TextBox } from "@tiag0ss/tsui";
 import { RecoveryCodesPanel } from "@/components/RecoveryCodesPanel";
 import { postEncryptedAuth } from "@/lib/authCrypto";
@@ -104,7 +105,7 @@ export function ProfileTwoFactor({
           >
             {setup.qrSvg ? (
               // QR is generated on the server as SVG for this setup session.
-              <img alt={t("twoFactor")} className="mx-auto h-44 w-44 rounded-lg border bg-white p-2" src={`data:image/svg+xml;utf8,${encodeURIComponent(setup.qrSvg)}`} />
+              <Image alt={t("twoFactor")} width={176} height={176} unoptimized className="mx-auto h-44 w-44 rounded-lg border bg-white p-2" src={`data:image/svg+xml;utf8,${encodeURIComponent(setup.qrSvg)}`} />
             ) : null}
             <Field label={t("twoFactorSecret")} htmlFor="totp-secret">
               <TextBox id="totp-secret" value={setup.secret} readOnly />

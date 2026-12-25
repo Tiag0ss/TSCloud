@@ -2,6 +2,7 @@
 
 import { Button } from "@tiag0ss/tsui";
 import { MarkdownPreview } from "@tiag0ss/tsui/markdown";
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { OfficePreview } from "@/components/OfficePreview";
 import { useI18n } from "@/lib/i18n/provider";
@@ -125,8 +126,8 @@ export function FilePreview({
         )
       ) : null}
       {kind === "image" && source ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/40 p-4">
-          <img src={source} alt={node.name} className="max-h-full max-w-full object-contain" />
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/40 p-4">
+          <Image src={source} alt={node.name} fill unoptimized className="object-contain p-4" />
         </div>
       ) : null}
       {kind === "pdf" && (!node.sealed || objectUrl) ? <iframe title={node.name} src={source} className="min-h-0 flex-1 bg-card" /> : null}

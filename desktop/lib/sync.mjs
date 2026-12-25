@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, readFile, readdir, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteNode, downloadFile, snapshot, uploadFile } from "./api.mjs";
 import { openRemoteFile, sealLocalFile, sealLocalName } from "./vaultSession.mjs";
@@ -25,6 +26,25 @@ function skippedPaths(snap) {
   return (snap.skipped || []).map((item) => item.path).filter(Boolean);
 }
 
+async function localMeta(localPath, known) {
+  const info = await stat(localPath);
+  if (known?.sha && known.mtimeMs === info.mtimeMs && known.size === info.size) {
+    return { sha: known.sha, mtimeMs: info.mtimeMs, size: info.size, unchanged: true };
+  }
+  const buf = await readFile(localPath);
+  return { sha: sha(buf), buf, mtimeMs: info.mtimeMs, size: info.size, unchanged: false };
+}
+
+function rememberFile(state, rel, shaValue, version, id, meta) {
+  state.files[rel] = {
+    sha: shaValue,
+    version,
+    id,
+    mtimeMs: meta.mtimeMs,
+    size: meta.size,
+  };
+}
+
 export async function loadState(folder) {
   try {
     return JSON.parse(await readFile(path.join(folder, ".tscloud-state.json"), "utf8"));
@@ -42,17 +62,18 @@ export async function syncOnce(account, folder, state, onEvent = () => {}) {
 
   for (const node of remote.values()) {
     const localPath = path.join(folder, node.path);
-    let localSha = null;
+    let local = null;
     try {
-      localSha = sha(await readFile(localPath));
+      local = await localMeta(localPath, state.files[node.path]);
     } catch (error) {
       if (!error || error.code !== "ENOENT") throw error;
     }
+    const localSha = local?.sha ?? null;
     const known = state.files[node.path];
     if (localSha && known && localSha !== known.sha && node.version !== known.version) {
       const stamp = new Date().toISOString().replace(/[:.]/g, "-");
       const conflict = localPath.replace(/(\.[^./]+)?$/, ` (conflito ${stamp})$1`);
-      await writeFile(conflict, await readFile(localPath));
+      await writeFile(conflict, local.buf ?? (await readFile(localPath)));
       onEvent({ action: "conflict", path: node.path });
     }
     if (!localSha || (node.sha && localSha !== node.sha && (!known || localSha === known.sha))) {
@@ -60,10 +81,16 @@ export async function syncOnce(account, folder, state, onEvent = () => {}) {
       const buf = openRemoteFile(account.id, snap.protected, node.path, downloaded);
       await mkdir(path.dirname(localPath), { recursive: true });
       await writeFile(localPath, buf);
-      state.files[node.path] = { sha: sha(buf), version: node.version, id: node.id };
+      const remoteTime = Date.parse(node.updatedAt);
+      if (Number.isFinite(remoteTime)) {
+        const when = new Date(remoteTime);
+        await utimes(localPath, when, when);
+      }
+      const info = await stat(localPath);
+      rememberFile(state, node.path, sha(buf), node.version, node.id, info);
       onEvent({ action: "download", path: node.path });
     } else if (localSha) {
-      state.files[node.path] = { sha: localSha, version: node.version, id: node.id };
+      rememberFile(state, node.path, localSha, node.version, node.id, local);
     }
   }
 
@@ -75,21 +102,28 @@ export async function syncOnce(account, folder, state, onEvent = () => {}) {
   for (const rel of localFiles) {
     if (underSkipped(rel, skipped)) continue;
     const full = path.join(folder, rel);
-    const buf = await readFile(full);
-    const localSha = sha(buf);
     const known = state.files[rel];
     const remoteNode = remote.get(rel);
+    const local = await localMeta(full, known);
+    if (local.unchanged && remoteNode && known && known.version === remoteNode.version) continue;
+    const localSha = local.sha;
     if (!remoteNode || !known || known.sha !== localSha) {
+      const buf = local.buf ?? (await readFile(full));
       const sealed = sealLocalFile(account.id, snap.protected, rel, buf);
       const parentRel = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
       const parentNode = parentRel
         ? snap.nodes.find((node) => node.kind === "folder" && node.path === parentRel)
         : snap.nodes.find((node) => node.parentId == null && !node.name);
       const nameExtra = sealLocalName(account.id, snap.protected, rel, parentNode?.id || snap.rootId, rel.split("/").pop());
-      const data = await uploadFile(account, rel, sealed.buf, remoteNode?.version ?? 0, { ...sealed.extra, ...nameExtra });
+      const body = sealed.extra.sealed ? sealed.buf : createReadStream(full);
+      const extra = sealed.extra.sealed
+        ? { ...sealed.extra, ...nameExtra, mtime: local.mtimeMs }
+        : { ...nameExtra, size: local.size, mtime: local.mtimeMs };
+      const data = await uploadFile(account, rel, body, remoteNode?.version ?? 0, extra);
       if (data.conflict) onEvent({ action: "conflict", path: data.node?.name || rel });
       if (data.node) {
-        state.files[rel] = { sha: localSha, version: data.node.version, id: data.node.id };
+        const info = await stat(full);
+        rememberFile(state, rel, localSha, data.node.version, data.node.id, info);
         onEvent({ action: "upload", path: rel });
       }
     }

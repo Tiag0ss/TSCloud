@@ -83855,21 +83855,25 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     ] });
   }
   var FOCUSABLE = 'a[href], button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  function initialFocus(root2, nodes) {
+    return root2.querySelector("[data-autofocus]") ?? root2.querySelector("input:not(:disabled), textarea:not(:disabled), select:not(:disabled)") ?? nodes[0] ?? root2;
+  }
   function FocusTrap({
     children,
     trapped = true,
     onEscape
   }) {
     const ref = (0, import_react4.useRef)(null);
+    const onEscapeRef = (0, import_react4.useRef)(onEscape);
+    onEscapeRef.current = onEscape;
     (0, import_react4.useEffect)(() => {
       if (!trapped) return;
       const root2 = ref.current;
       if (!root2) return;
       const nodes = () => Array.from(root2.querySelectorAll(FOCUSABLE)).filter((node) => node.tabIndex !== -1);
-      const initial = root2.querySelector("[data-autofocus]") ?? nodes()[0] ?? root2;
-      initial.focus();
+      initialFocus(root2, nodes()).focus();
       const onKey = (event) => {
-        if (event.key === "Escape") onEscape?.();
+        if (event.key === "Escape") onEscapeRef.current?.();
         if (event.key !== "Tab") return;
         const list = nodes();
         if (!list.length) {
@@ -83889,7 +83893,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       };
       root2.addEventListener("keydown", onKey);
       return () => root2.removeEventListener("keydown", onKey);
-    }, [onEscape, trapped]);
+    }, [trapped]);
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { ref, className: "tsui-focus-trap", tabIndex: -1, children });
   }
   function Modal({
@@ -83902,27 +83906,26 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     closeLabel = "Close"
   }) {
     const titleId = (0, import_react4.useId)();
-    const panelRef = (0, import_react4.useRef)(null);
+    const onCloseRef = (0, import_react4.useRef)(onClose);
+    onCloseRef.current = onClose;
     (0, import_react4.useEffect)(() => {
       if (!open2) return;
       const onKey = (event) => {
-        if (event.key === "Escape") onClose();
+        if (event.key === "Escape") onCloseRef.current();
       };
       window.addEventListener("keydown", onKey);
       const prev = document.body.style.overflow;
       document.body.style.overflow = "hidden";
-      panelRef.current?.querySelector("[data-autofocus], button, input, textarea, select")?.focus();
       return () => {
         window.removeEventListener("keydown", onKey);
         document.body.style.overflow = prev;
       };
-    }, [open2, onClose]);
+    }, [open2]);
     if (!open2 || typeof document === "undefined") return null;
     return (0, import_react_dom.createPortal)(
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "tsui-overlay tsui-overlay-center", onClick: onClose, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
         "div",
         {
-          ref: panelRef,
           className: `tsui-modal tsui-modal-${size}`,
           role: "dialog",
           "aria-modal": "true",
@@ -84737,6 +84740,9 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       });
       window.tscloud.onOptionsOpen(() => setOptionsOpen(true));
       window.tscloud.onNotifications(setNotifications);
+      window.tscloud.onSyncStatus(() => {
+        void refresh();
+      });
     }, [historyAccount, historyOpen]);
     (0, import_react6.useEffect)(() => {
       if (status === "loadFailed" && info) setStatus(info.messages.loadFailed || status);
@@ -84792,11 +84798,14 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             account.folder
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: account.running ? t("active") : t("stopped") }),
+          account.running && account.pending ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: t("sendingCount").replace("{count}", String(account.pending)) }) : null,
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(Stack, { direction: "row", gap: 2, children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: async () => {
               setStatus("");
               const result = account.running ? await window.tscloud.stop(account.id) : await window.tscloud.start(account.id);
-              if (result && "error" in result && result.error) setStatus(t(result.error));
+              if (result && typeof result === "object" && "error" in result && typeof result.error === "string" && result.error) {
+                setStatus(t(result.error));
+              }
               await refresh();
             }, children: account.running ? t("stop") : t("start") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => window.tscloud.openFolder(account.folder), children: t("openFolder") }),

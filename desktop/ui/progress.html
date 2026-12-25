@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <title>TSCloud</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body class="panel-window">
+    <nav class="menubar" aria-label="TSCloud">
+      <strong class="panel-title" data-i18n="progress">Progresso da sincronização</strong>
+      <div class="window-controls">
+        <button type="button" id="win-close" class="close" data-i18n-label="closeWindow" aria-label="Fechar" title="Fechar">×</button>
+      </div>
+    </nav>
+    <p class="meta" id="progress-summary"></p>
+    <ul id="progress"></ul>
+    <script src="./progress.js"></script>
+  </body>
+</html>

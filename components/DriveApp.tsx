@@ -136,7 +136,7 @@ export function DriveApp({
 
   return (
     <div
-      className={`flex bg-background ${panelView ? "h-dvh overflow-hidden" : "min-h-screen"}`}
+      className="flex h-dvh overflow-hidden bg-background"
       onDragEnter={(event) => {
         event.preventDefault();
         dragDepth.current += 1;

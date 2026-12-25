@@ -166,7 +166,7 @@ MySQL holds the catalogue. Ordinary file bytes live in a local folder and are en
 
 History keeps earlier versions. Administration sets how long history content is kept. After that, the details remain and the file bytes are removed.
 
-Each upload is limited to 100 MiB.
+Each upload is limited to 4 GiB by default. Set `MAX_UPLOAD_BYTES` to change that limit.
 
 ## Protected folders
 
@@ -329,8 +329,9 @@ Next.js reads `.env`. Useful variables:
 | `TLS_CERT_PATH`, `TLS_KEY_PATH` | PEM certificate and key. When both are set, the app serves HTTPS on port `8443`. |
 | `HTTPS_PORT` | Host port mapped to HTTPS (default `8443`) |
 | `TLS_DIR` | Host folder mounted at `/certs` (default `./certs`) |
+| `MAX_UPLOAD_BYTES` | Maximum upload size in bytes (default 4 GiB) |
 
-`DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 100 MiB.
+`DB_PASSWORD` and `ONLYOFFICE_JWT_SECRET` are required. Each upload is limited to 4 GiB unless `MAX_UPLOAD_BYTES` is set.
 
 If you change `APP_PORT`, also update `APP_INTERNAL_URL` so ONLYOFFICE can call back (for example `http://app:5000` in Docker, or `http://127.0.0.1:5000` on the host).
 

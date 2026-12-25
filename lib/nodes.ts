@@ -517,6 +517,7 @@ export async function writeFileNode(opts: {
   plainSize?: number;
   plainSha?: string | null;
   sealedName?: { nameEnc: string; nameHash: string };
+  mtime?: Date | null;
 }) {
   await ensureDataDir();
   const fileKey = newFileKey();
@@ -544,11 +545,41 @@ export async function writeFileNode(opts: {
   const sealed = Boolean(opts.contentSealed);
   const size = sealed && typeof opts.plainSize === "number" ? opts.plainSize : written.size;
   const sha = sealed && opts.plainSha ? opts.plainSha : written.sha256;
+  const stamp = opts.mtime instanceof Date && !Number.isNaN(opts.mtime.getTime())
+    ? opts.mtime.toISOString().slice(0, 19).replace("T", " ")
+    : null;
   if (opts.existing) {
+    if (stamp) {
+      await execute(
+        `UPDATE nodes SET mime = ?, size = ?, version = version + 1, content_sha = ?, wrapped_key = ?, content_sealed = ?, updated_at = ?
+         WHERE id = ?`,
+        [opts.mime, size, sha, wrapped, sealed ? 1 : 0, stamp, id],
+      );
+    } else {
+      await execute(
+        `UPDATE nodes SET mime = ?, size = ?, version = version + 1, content_sha = ?, wrapped_key = ?, content_sealed = ?, updated_at = NOW()
+         WHERE id = ?`,
+        [opts.mime, size, sha, wrapped, sealed ? 1 : 0, id],
+      );
+    }
+  } else if (stamp) {
     await execute(
-      `UPDATE nodes SET mime = ?, size = ?, version = version + 1, content_sha = ?, wrapped_key = ?, content_sealed = ?, updated_at = NOW()
-       WHERE id = ?`,
-      [opts.mime, size, sha, wrapped, sealed ? 1 : 0, id],
+      `INSERT INTO nodes (id, owner_id, parent_id, kind, name_enc, name_hash, name_sealed, mime, size, version, content_sha, wrapped_key, content_sealed, updated_at)
+       VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      [
+        id,
+        opts.ownerId,
+        opts.parentId,
+        opts.sealedName ? await encryptText(opts.sealedName.nameEnc) : await encryptText(opts.name),
+        opts.sealedName ? opts.sealedName.nameHash : await nameHash(opts.parentId, opts.name),
+        opts.sealedName ? 1 : 0,
+        opts.mime,
+        size,
+        sha,
+        wrapped,
+        sealed ? 1 : 0,
+        stamp,
+      ],
     );
   } else {
     await execute(

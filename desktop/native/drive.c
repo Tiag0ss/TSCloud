@@ -6,6 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <time.h>
+
+#ifndef UTIME_NOW
+#define UTIME_NOW ((1l << 30) - 1l)
+#endif
+#ifndef UTIME_OMIT
+#define UTIME_OMIT ((1l << 30) - 2l)
+#endif
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -33,6 +41,31 @@ typedef int sock_t;
 typedef struct stat ts_stat;
 typedef off_t ts_off;
 #endif
+
+enum {
+  OP_STAT = 1,
+  OP_LIST = 2,
+  OP_READ = 3,
+  OP_WRITE = 4,
+  OP_CREATE = 5,
+  OP_TRUNCATE = 6,
+  OP_FLUSH = 7,
+  OP_MKDIR = 8,
+  OP_UNLINK = 9,
+  OP_RMDIR = 10,
+  OP_RENAME = 11,
+  OP_REFRESH = 12,
+  OP_UTIMENS = 13
+};
+
+enum {
+  ST_OK = 0,
+  ST_ENOENT = 1,
+  ST_EEXIST = 2,
+  ST_ENOTEMPTY = 3,
+  ST_EISDIR = 4,
+  ST_EACCES = 5
+};
 
 static int g_port = 0;
 static char g_token[80];
@@ -74,16 +107,25 @@ static int send_all(sock_t fd, const char *buf, size_t len) {
   return 0;
 }
 
+static int recv_all(sock_t fd, void *buf, size_t len) {
+  size_t got = 0;
+  while (got < len) {
+#ifdef _WIN32
+    int n = recv(fd, (char *)buf + got, (int)(len - got), 0);
+#else
+    ssize_t n = recv(fd, (char *)buf + got, len - got, 0);
+#endif
+    if (n <= 0) return -1;
+    got += (size_t)n;
+  }
+  return 0;
+}
+
 static int recv_line(sock_t fd, char *out, size_t cap) {
   size_t used = 0;
   while (used + 1 < cap) {
     char ch;
-#ifdef _WIN32
-    int n = recv(fd, &ch, 1, 0);
-#else
-    ssize_t n = recv(fd, &ch, 1, 0);
-#endif
-    if (n <= 0) return -1;
+    if (recv_all(fd, &ch, 1) != 0) return -1;
     if (ch == '\n') {
       out[used] = 0;
       return 0;
@@ -93,56 +135,46 @@ static int recv_line(sock_t fd, char *out, size_t cap) {
   return -1;
 }
 
-static int json_ok(const char *json) {
-  return strstr(json, "\"ok\":true") != NULL;
+static void put_u16(unsigned char *out, unsigned int value) {
+  out[0] = (unsigned char)((value >> 8) & 0xff);
+  out[1] = (unsigned char)(value & 0xff);
 }
 
-static int json_error(const char *json) {
-  if (strstr(json, "ENOENT")) return -ENOENT;
-  if (strstr(json, "EEXIST")) return -EEXIST;
-  if (strstr(json, "ENOTEMPTY")) return -ENOTEMPTY;
-  if (strstr(json, "EISDIR")) return -EISDIR;
-  if (strstr(json, "EACCES")) return -EACCES;
+static void put_u32(unsigned char *out, unsigned int value) {
+  out[0] = (unsigned char)((value >> 24) & 0xff);
+  out[1] = (unsigned char)((value >> 16) & 0xff);
+  out[2] = (unsigned char)((value >> 8) & 0xff);
+  out[3] = (unsigned char)(value & 0xff);
+}
+
+static void put_u64(unsigned char *out, unsigned long long value) {
+  for (int i = 7; i >= 0; i--) {
+    out[i] = (unsigned char)(value & 0xff);
+    value >>= 8;
+  }
+}
+
+static unsigned int get_u16(const unsigned char *in) {
+  return ((unsigned int)in[0] << 8) | in[1];
+}
+
+static unsigned int get_u32(const unsigned char *in) {
+  return ((unsigned int)in[0] << 24) | ((unsigned int)in[1] << 16) | ((unsigned int)in[2] << 8) | in[3];
+}
+
+static unsigned long long get_u64(const unsigned char *in) {
+  unsigned long long value = 0;
+  for (int i = 0; i < 8; i++) value = (value << 8) | in[i];
+  return value;
+}
+
+static int status_errno(unsigned char status) {
+  if (status == ST_ENOENT) return -ENOENT;
+  if (status == ST_EEXIST) return -EEXIST;
+  if (status == ST_ENOTEMPTY) return -ENOTEMPTY;
+  if (status == ST_EISDIR) return -EISDIR;
+  if (status == ST_EACCES) return -EACCES;
   return -EIO;
-}
-
-static int json_string(const char *json, const char *key, char *out, size_t cap) {
-  char pattern[64];
-  snprintf(pattern, sizeof(pattern), "\"%s\":\"", key);
-  const char *start = strstr(json, pattern);
-  if (!start) return -1;
-  start += strlen(pattern);
-  size_t i = 0;
-  while (*start && *start != '"' && i + 1 < cap) out[i++] = *start++;
-  out[i] = 0;
-  return 0;
-}
-
-static long json_number(const char *json, const char *key) {
-  char pattern[64];
-  snprintf(pattern, sizeof(pattern), "\"%s\":", key);
-  const char *start = strstr(json, pattern);
-  if (!start) return 0;
-  return strtol(start + strlen(pattern), NULL, 10);
-}
-
-static void json_escape(const char *in, char *out, size_t cap) {
-  size_t j = 0;
-  for (size_t i = 0; in[i] && j + 2 < cap; i++) {
-    if (in[i] == '"' || in[i] == '\\') out[j++] = '\\';
-    out[j++] = in[i];
-  }
-  out[j] = 0;
-}
-
-static int rpc(const char *payload, char *response, size_t cap) {
-  lock_io();
-  int rc = -1;
-  if (send_all(g_sock, payload, strlen(payload)) == 0 && send_all(g_sock, "\n", 1) == 0) {
-    rc = recv_line(g_sock, response, cap);
-  }
-  unlock_io();
-  return rc;
 }
 
 static const char *rel_path(const char *path) {
@@ -150,57 +182,134 @@ static const char *rel_path(const char *path) {
   return path[0] == '/' ? path + 1 : path;
 }
 
+static int rpc(const unsigned char *payload, size_t payload_len, unsigned char *status, unsigned char **body, size_t *body_len) {
+  unsigned char header[4];
+  unsigned char reply[4];
+  unsigned char *frame = NULL;
+  unsigned int length;
+  lock_io();
+  put_u32(header, (unsigned int)payload_len);
+  if (send_all(g_sock, (const char *)header, 4) != 0 || send_all(g_sock, (const char *)payload, payload_len) != 0) {
+    unlock_io();
+    return -1;
+  }
+  if (recv_all(g_sock, reply, 4) != 0) {
+    unlock_io();
+    return -1;
+  }
+  length = get_u32(reply);
+  if (length < 1 || length > 2 * 1024 * 1024) {
+    unlock_io();
+    return -1;
+  }
+  frame = malloc(length);
+  if (!frame) {
+    unlock_io();
+    return -1;
+  }
+  if (recv_all(g_sock, frame, length) != 0) {
+    free(frame);
+    unlock_io();
+    return -1;
+  }
+  unlock_io();
+  *status = frame[0];
+  *body_len = length - 1;
+  *body = malloc(*body_len ? *body_len : 1);
+  if (!*body) {
+    free(frame);
+    return -1;
+  }
+  if (*body_len) memcpy(*body, frame + 1, *body_len);
+  free(frame);
+  return 0;
+}
+
+static int append_path(unsigned char *out, size_t cap, size_t *used, const char *path) {
+  size_t len = strlen(path);
+  if (len > 65535 || *used + 2 + len > cap) return -1;
+  put_u16(out + *used, (unsigned int)len);
+  *used += 2;
+  memcpy(out + *used, path, len);
+  *used += len;
+  return 0;
+}
+
+static int simple_op(unsigned char op, const char *path) {
+  unsigned char payload[1600];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0;
+  payload[0] = op;
+  if (append_path(payload, sizeof(payload), &used, rel_path(path)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  free(body);
+  return status == ST_OK ? 0 : status_errno(status);
+}
+
 static int ts_getattr(const char *path, ts_stat *st) {
-  char escaped[1024], payload[1400], response[8192];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"stat\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
+  unsigned char payload[1600];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0;
+  payload[0] = OP_STAT;
+  if (append_path(payload, sizeof(payload), &used, rel_path(path)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  if (status != ST_OK || body_len < 17) {
+    int err = status == ST_OK ? -EIO : status_errno(status);
+    free(body);
+    return err;
+  }
   memset(st, 0, sizeof(*st));
-  char kind[16];
-  json_string(response, "kind", kind, sizeof(kind));
-  if (strcmp(kind, "folder") == 0) {
+  if (body[0] == 0) {
     st->st_mode = S_IFDIR | 0755;
     st->st_nlink = 2;
   } else {
     st->st_mode = S_IFREG | 0644;
     st->st_nlink = 1;
-    st->st_size = json_number(response, "size");
+    st->st_size = (ts_off)get_u64(body + 1);
   }
 #ifdef _WIN32
-  st->st_mtim.tv_sec = json_number(response, "mtime") / 1000;
+  st->st_mtim.tv_sec = (time_t)(get_u64(body + 9) / 1000);
 #else
-  st->st_mtime = (time_t)(json_number(response, "mtime") / 1000);
+  st->st_mtime = (time_t)(get_u64(body + 9) / 1000);
 #endif
+  free(body);
   return 0;
 }
 
 static int ts_readdir(const char *path, void *buf, fuse_fill_dir_t filler, ts_off offset, struct fuse_file_info *fi) {
+  unsigned char payload[1600];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0, pos = 4;
+  unsigned int count;
   (void)offset;
   (void)fi;
-  char escaped[1024], payload[1400], response[65536];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"list\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
+  payload[0] = OP_LIST;
+  if (append_path(payload, sizeof(payload), &used, rel_path(path)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  if (status != ST_OK || body_len < 4) {
+    int err = status == ST_OK ? -EIO : status_errno(status);
+    free(body);
+    return err;
+  }
   filler(buf, ".", NULL, 0);
   filler(buf, "..", NULL, 0);
-  const char *entries = strstr(response, "\"entries\":[");
-  if (!entries) return 0;
-  entries = strchr(entries, '[');
-  if (!entries) return 0;
-  entries++;
-  while (*entries && *entries != ']') {
-    while (*entries == ',' || *entries == ' ') entries++;
-    if (*entries != '"') break;
-    entries++;
-    char name[256];
-    size_t i = 0;
-    while (*entries && *entries != '"' && i + 1 < sizeof(name)) name[i++] = *entries++;
-    name[i] = 0;
-    if (*entries == '"') entries++;
+  count = get_u32(body);
+  for (unsigned int i = 0; i < count; i++) {
+    unsigned int len;
+    char name[512];
+    if (pos + 2 > body_len) break;
+    len = get_u16(body + pos);
+    pos += 2;
+    if (pos + len > body_len || len + 1 > sizeof(name)) break;
+    memcpy(name, body + pos, len);
+    name[len] = 0;
+    pos += len;
     if (name[0]) filler(buf, name, NULL, 0);
   }
+  free(body);
   return 0;
 }
 
@@ -211,167 +320,136 @@ static int ts_open(const char *path, struct fuse_file_info *fi) {
 }
 
 static int ts_read(const char *path, char *buf, size_t size, ts_off offset, struct fuse_file_info *fi) {
+  unsigned char payload[1600];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0;
+  struct fuse_context *ctx = fuse_get_context();
   (void)fi;
-  char escaped[1024], payload[1500];
-  char *response = malloc(size * 2 + 4096);
-  if (!response) return -ENOMEM;
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  {
-    struct fuse_context *ctx = fuse_get_context();
-    int pid = ctx ? (int)ctx->pid : 0;
-    snprintf(payload, sizeof(payload), "{\"op\":\"read\",\"path\":\"%s\",\"offset\":%lld,\"size\":%zu,\"pid\":%d}", escaped, (long long)offset, size, pid);
-  }
-  int rc = rpc(payload, response, size * 2 + 4096);
-  if (rc != 0) {
-    free(response);
-    return -EIO;
-  }
-  if (!json_ok(response)) {
-    int err = json_error(response);
-    free(response);
+  payload[0] = OP_READ;
+  put_u64(payload + used, (unsigned long long)offset);
+  used += 8;
+  put_u32(payload + used, (unsigned int)size);
+  used += 4;
+  put_u32(payload + used, ctx ? (unsigned int)ctx->pid : 0);
+  used += 4;
+  if (append_path(payload, sizeof(payload), &used, rel_path(path)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  if (status != ST_OK) {
+    int err = status_errno(status);
+    free(body);
     return err;
   }
-  char *data = strstr(response, "\"data\":\"");
-  if (!data) {
-    free(response);
-    return 0;
-  }
-  data += 8;
-  /* base64 decode */
-  static const char *tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  size_t out = 0;
-  int val = 0, valb = -8;
-  for (; *data && *data != '"'; data++) {
-    if (*data == '=') break;
-    const char *p = strchr(tbl, *data);
-    if (!p) continue;
-    val = (val << 6) + (int)(p - tbl);
-    valb += 6;
-    if (valb >= 0) {
-      if (out < size) buf[out++] = (char)((val >> valb) & 0xFF);
-      valb -= 8;
-    }
-  }
-  free(response);
-  return (int)out;
-}
-
-static int b64_encode(const unsigned char *in, size_t len, char *out, size_t cap) {
-  static const char *tbl = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  size_t j = 0;
-  for (size_t i = 0; i < len; i += 3) {
-    unsigned int n = in[i] << 16;
-    if (i + 1 < len) n |= in[i + 1] << 8;
-    if (i + 2 < len) n |= in[i + 2];
-    if (j + 4 >= cap) return -1;
-    out[j++] = tbl[(n >> 18) & 63];
-    out[j++] = tbl[(n >> 12) & 63];
-    out[j++] = (i + 1 < len) ? tbl[(n >> 6) & 63] : '=';
-    out[j++] = (i + 2 < len) ? tbl[n & 63] : '=';
-  }
-  out[j] = 0;
-  return (int)j;
+  if (body_len > size) body_len = size;
+  memcpy(buf, body, body_len);
+  free(body);
+  return (int)body_len;
 }
 
 static int ts_write(const char *path, const char *buf, size_t size, ts_off offset, struct fuse_file_info *fi) {
+  unsigned char *payload;
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0, cap;
+  const char *rel = rel_path(path);
   (void)fi;
-  char escaped[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  size_t cap = size * 2 + 1600;
-  char *payload = malloc(cap);
-  char *encoded = malloc(size * 2 + 8);
-  char response[1024];
-  if (!payload || !encoded) {
+  cap = 1 + 8 + 2 + strlen(rel) + size;
+  payload = malloc(cap);
+  if (!payload) return -ENOMEM;
+  payload[0] = OP_WRITE;
+  put_u64(payload + used, (unsigned long long)offset);
+  used += 8;
+  if (append_path(payload, cap, &used, rel) != 0) {
     free(payload);
-    free(encoded);
-    return -ENOMEM;
-  }
-  if (b64_encode((const unsigned char *)buf, size, encoded, size * 2 + 8) < 0) {
-    free(payload);
-    free(encoded);
     return -EIO;
   }
-  snprintf(payload, cap, "{\"op\":\"write\",\"path\":\"%s\",\"offset\":%lld,\"data\":\"%s\"}", escaped, (long long)offset, encoded);
-  int rc = rpc(payload, response, sizeof(response));
+  memcpy(payload + used, buf, size);
+  used += size;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) {
+    free(payload);
+    return -EIO;
+  }
   free(payload);
-  free(encoded);
-  if (rc != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
+  if (status != ST_OK || body_len < 4) {
+    int err = status == ST_OK ? -EIO : status_errno(status);
+    free(body);
+    return err;
+  }
+  free(body);
   return (int)size;
 }
 
 static int ts_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
   (void)mode;
   (void)fi;
-  char escaped[1024], payload[1400], response[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"create\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  return simple_op(OP_CREATE, path);
 }
 
 static int ts_truncate(const char *path, ts_off size) {
-  char escaped[1024], payload[1400], response[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"truncate\",\"path\":\"%s\",\"size\":%lld}", escaped, (long long)size);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  unsigned char payload[1600];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0;
+  payload[0] = OP_TRUNCATE;
+  put_u64(payload + used, (unsigned long long)size);
+  used += 8;
+  if (append_path(payload, sizeof(payload), &used, rel_path(path)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  free(body);
+  return status == ST_OK ? 0 : status_errno(status);
 }
 
 static int ts_flush(const char *path, struct fuse_file_info *fi) {
   (void)fi;
-  char escaped[1024], payload[1400], response[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"flush\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  return simple_op(OP_FLUSH, path);
 }
 
 static int ts_mkdir(const char *path, mode_t mode) {
   (void)mode;
-  char escaped[1024], payload[1400], response[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"mkdir\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  return simple_op(OP_MKDIR, path);
 }
 
 static int ts_unlink(const char *path) {
-  char escaped[1024], payload[1400], response[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"unlink\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  return simple_op(OP_UNLINK, path);
 }
 
 static int ts_rmdir(const char *path) {
-  char escaped[1024], payload[1400], response[1024];
-  json_escape(rel_path(path), escaped, sizeof(escaped));
-  snprintf(payload, sizeof(payload), "{\"op\":\"rmdir\",\"path\":\"%s\"}", escaped);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  return simple_op(OP_RMDIR, path);
 }
 
 static int ts_rename(const char *from, const char *to) {
-  char a[1024], b[1024], payload[2400], response[1024];
-  json_escape(rel_path(from), a, sizeof(a));
-  json_escape(rel_path(to), b, sizeof(b));
-  snprintf(payload, sizeof(payload), "{\"op\":\"rename\",\"path\":\"%s\",\"to\":\"%s\"}", a, b);
-  if (rpc(payload, response, sizeof(response)) != 0) return -EIO;
-  if (!json_ok(response)) return json_error(response);
-  return 0;
+  unsigned char payload[3200];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0;
+  payload[0] = OP_RENAME;
+  if (append_path(payload, sizeof(payload), &used, rel_path(from)) != 0) return -EIO;
+  if (append_path(payload, sizeof(payload), &used, rel_path(to)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  free(body);
+  return status == ST_OK ? 0 : status_errno(status);
 }
 
 static int ts_utimens(const char *path, const struct timespec tv[2]) {
-  (void)path;
-  (void)tv;
-  return 0;
+  unsigned char payload[1600];
+  unsigned char status = 0;
+  unsigned char *body = NULL;
+  size_t used = 1, body_len = 0;
+  unsigned long long mtime;
+  if (!tv || tv[1].tv_nsec == UTIME_NOW) {
+    mtime = (unsigned long long)time(NULL) * 1000ULL;
+  } else if (tv[1].tv_nsec == UTIME_OMIT) {
+    return 0;
+  } else {
+    mtime = (unsigned long long)tv[1].tv_sec * 1000ULL + (unsigned long long)(tv[1].tv_nsec / 1000000);
+  }
+  payload[0] = OP_UTIMENS;
+  put_u64(payload + used, mtime);
+  used += 8;
+  if (append_path(payload, sizeof(payload), &used, rel_path(path)) != 0) return -EIO;
+  if (rpc(payload, used, &status, &body, &body_len) != 0) return -EIO;
+  free(body);
+  return status == ST_OK ? 0 : status_errno(status);
 }
 
 static int ts_chmod(const char *path, mode_t mode) {
@@ -426,7 +504,7 @@ static int connect_server(void) {
   snprintf(payload, sizeof(payload), "{\"token\":\"%s\"}\n", g_token);
   if (send_all(g_sock, payload, strlen(payload)) != 0) return -1;
   if (recv_line(g_sock, response, sizeof(response)) != 0) return -1;
-  return json_ok(response) ? 0 : -1;
+  return strstr(response, "\"ok\":true") != NULL ? 0 : -1;
 }
 
 int main(int argc, char **argv) {
@@ -448,6 +526,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "nao foi possivel ligar ao cliente\n");
     return 1;
   }
-  char *fuse_argv[] = { argv[0], argv[2], "-f", "-s", "-o", "fsname=TSCloud", NULL };
+  char *fuse_argv[] = { argv[0], argv[2], "-f", "-s", "-o", "fsname=TSCloud,big_writes,max_write=1048576,max_read=1048576", NULL };
   return fuse_main(6, fuse_argv, &ops, NULL);
 }

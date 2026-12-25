@@ -7,6 +7,16 @@ import { findWriteChild, resolveWriteName } from "@/lib/vaultWrite";
 import { QuotaExceeded } from "@/lib/quota";
 import { contentLengthTooLarge, limitedBody, UploadTooLarge } from "@/lib/upload";
 
+function parseClientMtime(raw: string | null) {
+  if (!raw) return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  if (date.getTime() > Date.now() + 24 * 60 * 60 * 1000) return null;
+  return date;
+}
+
 export async function POST(request: Request) {
   const blocked = refuseCrossSite(request);
   if (blocked) return blocked;
@@ -37,6 +47,7 @@ export async function POST(request: Request) {
     }
   }
   if (contentLengthTooLarge(request)) return json({ error: "too_large" }, 413);
+  const mtime = parseClientMtime(url.searchParams.get("mtime"));
   const parent = await getNode(parentId);
   if (!parent || !(await parentSyncable(parent, auth.user.sessionId))) return json({ error: "locked" }, 423);
   const write = await resolveWriteName({
@@ -67,6 +78,7 @@ export async function POST(request: Request) {
         contentSealed: sealed,
         plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
         plainSha: sealed ? plainSha : null,
+        mtime,
       });
       return json({ conflict: true, node: toPublic(node, false), kept: toPublic(existing, false) });
     }
@@ -81,6 +93,7 @@ export async function POST(request: Request) {
       plainSize: sealed && Number.isFinite(plainSize) ? plainSize : undefined,
       plainSha: sealed ? plainSha : null,
       sealedName: write.sealed,
+      mtime,
     });
     const fresh = await getNode(node.id);
     return json({ conflict: false, node: fresh ? toPublic(fresh, false) : null });

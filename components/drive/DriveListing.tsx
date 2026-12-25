@@ -100,7 +100,7 @@ export function DriveListing({
   const body = (
     <>
       {fileDrag ? (
-        <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center">
+        <div className="pointer-events-none sticky top-3 z-10 flex justify-center">
           <p className="rounded-full border bg-card px-4 py-1.5 text-sm text-muted-foreground shadow-sm">{t("dropHint")}</p>
         </div>
       ) : null}
@@ -149,31 +149,38 @@ export function DriveListing({
     </>
   );
 
-  const cardClass = `relative mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-visible rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
+  const cardClass = `relative mx-4 mb-4 flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
+  const listing = (
+    <div className={cardClass}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{body}</div>
+    </div>
+  );
 
   if (!showFolderMenu) {
-    return <div className={cardClass}>{body}</div>;
+    return <div className="flex min-h-0 flex-1 flex-col">{listing}</div>;
   }
 
   return (
-    <ContextMenu
-      items={folderMenuItems({
-        folder,
-        favorite: Boolean(folder && favoriteIds.has(folder.id)),
-        canCreate,
-        canCreateFiles,
-        t,
-        onEdit,
-        onHistory,
-        onDialog,
-        onField,
-        onFavorite,
-        onDownload,
-        onNewFolder,
-        onNewFile,
-      })}
-    >
-      <div className={cardClass}>{body}</div>
-    </ContextMenu>
+    <div className="flex min-h-0 flex-1 flex-col [&>*]:flex [&>*]:h-full [&>*]:min-h-0 [&>*]:flex-1 [&>*]:flex-col">
+      <ContextMenu
+        items={folderMenuItems({
+          folder,
+          favorite: Boolean(folder && favoriteIds.has(folder.id)),
+          canCreate,
+          canCreateFiles,
+          t,
+          onEdit,
+          onHistory,
+          onDialog,
+          onField,
+          onFavorite,
+          onDownload,
+          onNewFolder,
+          onNewFile,
+        })}
+      >
+        {listing}
+      </ContextMenu>
+    </div>
   );
 }

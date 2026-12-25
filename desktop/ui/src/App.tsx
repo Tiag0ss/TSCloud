@@ -56,6 +56,9 @@ export function App() {
     });
     window.tscloud.onOptionsOpen(() => setOptionsOpen(true));
     window.tscloud.onNotifications(setNotifications);
+    window.tscloud.onSyncStatus(() => {
+      void refresh();
+    });
   }, [historyAccount, historyOpen]);
 
   useEffect(() => {
@@ -107,11 +110,14 @@ export function App() {
             <strong>{account.name || account.username}</strong>
             <div className="meta">{account.username} · {account.server} · {account.mode === "folder" ? t("folderMode") : t("driveMode")} · {account.folder}</div>
             <div className="meta">{account.running ? t("active") : t("stopped")}</div>
+            {account.running && account.pending ? <div className="meta">{t("sendingCount").replace("{count}", String(account.pending))}</div> : null}
             <Stack direction="row" gap={2}>
               <Button type="button" size="sm" variant="secondary" onClick={async () => {
                 setStatus("");
                 const result = account.running ? await window.tscloud.stop(account.id) : await window.tscloud.start(account.id);
-                if (result && "error" in result && result.error) setStatus(t(result.error));
+                if (result && typeof result === "object" && "error" in result && typeof result.error === "string" && result.error) {
+                  setStatus(t(result.error));
+                }
                 await refresh();
               }}>{account.running ? t("stop") : t("start")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => window.tscloud.openFolder(account.folder)}>{t("openFolder")}</Button>

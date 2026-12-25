@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { NodeGlyph } from "@/components/drive/NodeGlyph";
 import type { NodeItem } from "@/components/drive/types";
 import { fetchVaultFile } from "@/lib/vaultClient";
@@ -34,9 +35,12 @@ export function FileThumb({ node }: { node: NodeItem }) {
 
   if (!isImageNode(node) || node.locked || failed || !src) return <NodeGlyph node={node} />;
   return (
-    <img
+    <Image
       src={src}
       alt=""
+      width={32}
+      height={32}
+      unoptimized
       className="size-8 rounded object-cover"
       onError={() => setFailed(true)}
     />

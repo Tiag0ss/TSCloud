@@ -44,5 +44,5 @@ body {
 .panel-window { padding: 0 18px 18px; }
 .panel-window .menubar { margin: 0 -18px 16px; }
 .panel-window .panel-title { margin-right: auto; font-size: 0.95rem; font-weight: 600; }
-.panel-window #history { max-height: none; }
+.panel-window #history, .panel-window #progress { max-height: none; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .panel-window .notify { margin-top: 8px; }

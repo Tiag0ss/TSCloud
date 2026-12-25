@@ -51,7 +51,18 @@ export function appInternalUrl() {
 
 export const SESSION_COOKIE = "tscloud_session";
 export const CHUNK_SIZE = 64 * 1024;
-export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+const DEFAULT_MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
+
+function maxUploadBytes() {
+  const raw = process.env.MAX_UPLOAD_BYTES?.trim();
+  if (!raw) return DEFAULT_MAX_UPLOAD_BYTES;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1) return DEFAULT_MAX_UPLOAD_BYTES;
+  return value;
+}
+
+export const MAX_UPLOAD_BYTES = maxUploadBytes();
 export const MAX_PASSWORD_LENGTH = 200;
 export const FOLDER_UNLOCK_IDLE_MINUTES = 5;
 export const FOLDER_UNLOCK_IDLE_MS = FOLDER_UNLOCK_IDLE_MINUTES * 60 * 1000;

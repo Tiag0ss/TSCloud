@@ -1,3 +1,4 @@
+import { Readable, Transform } from "node:stream";
 import { encryptAuthPayload } from "./authCrypto.mjs";
 
 export async function login(server, username, password, name, extra = {}) {
@@ -76,7 +77,7 @@ export async function downloadFile(account, id) {
   };
 }
 
-export async function uploadFile(account, rel, buf, baseVersion = 0, extra = {}) {
+export async function uploadFile(account, rel, body, baseVersion = 0, extra = {}) {
   const query = new URLSearchParams({ path: rel, baseVersion: String(baseVersion) });
   if (extra.parentId) query.set("parentId", extra.parentId);
   if (extra.sealedName) {
@@ -86,13 +87,38 @@ export async function uploadFile(account, rel, buf, baseVersion = 0, extra = {})
   }
   if (extra.sealed) {
     query.set("sealed", "1");
-    query.set("plainSize", String(extra.plainSize ?? buf.length));
+    query.set("plainSize", String(extra.plainSize ?? extra.size ?? body.length ?? 0));
     if (extra.plainSha) query.set("plainSha", extra.plainSha);
   }
+  if (typeof extra.mtime === "number" && Number.isFinite(extra.mtime) && extra.mtime > 0) {
+    query.set("mtime", String(Math.trunc(extra.mtime)));
+  }
+  const stream = body && typeof body.pipe === "function";
+  const headers = {};
+  if (typeof extra.size === "number") headers["content-length"] = String(extra.size);
+  let payload = body;
+  if (stream && typeof extra.onProgress === "function") {
+    let sent = 0;
+    payload = body.pipe(
+      new Transform({
+        transform(chunk, _encoding, callback) {
+          sent += chunk.length;
+          extra.onProgress(sent);
+          callback(null, chunk);
+        },
+      }),
+    );
+  }
+  const sending = payload && typeof payload.pipe === "function";
   const res = await api(
     account,
     `/api/sync/upload?${query.toString()}`,
-    { method: "POST", body: buf },
+    {
+      method: "POST",
+      body: sending ? Readable.toWeb(payload) : payload,
+      headers,
+      ...(sending ? { duplex: "half" } : {}),
+    },
   );
   const data = await res.json().catch(() => ({}));
   if (res.status === 423) throw new Error("locked");

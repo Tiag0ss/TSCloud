@@ -60,7 +60,7 @@ export function DriveListingTable({
   return (
     <div className="overflow-visible">
       <table className="w-full text-sm">
-        <thead className="border-b text-left text-xs text-muted-foreground">
+        <thead className="sticky top-0 z-10 border-b bg-card text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-10 px-2 py-2 font-medium">
               <Checkbox

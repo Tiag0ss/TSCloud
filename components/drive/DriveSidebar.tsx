@@ -65,7 +65,7 @@ export function DriveSidebar({
         <button type="button" className="fixed inset-0 z-30 bg-black/20 md:hidden" aria-label={t("cancel")} onClick={onClose} />
       ) : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r bg-card md:static md:z-0 md:flex ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-72 shrink-0 flex-col border-r bg-card md:static md:z-0 md:flex md:h-full ${
           navOpen ? "flex" : "hidden md:flex"
         }`}
       >
@@ -75,7 +75,7 @@ export function DriveSidebar({
             <IconButton label={t("cancel")} icon={<X className="size-4" />} onClick={onClose} />
           </span>
         </div>
-        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3">
+        <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 pb-3">
           <button
             type="button"
             className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm ${
