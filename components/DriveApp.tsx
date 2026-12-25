@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { AdminPanel } from "@/app/admin/_components/AdminPanel";
-import { DeveloperApps } from "@/app/developers/_components/DeveloperApps";
 import { ActivityPanel } from "@/components/ActivityPanel";
 import { FilePreview } from "@/components/FilePreview";
 import { ProfilePanel } from "@/components/ProfilePanel";
@@ -30,11 +29,10 @@ export function DriveApp({
 }) {
   const drive = useDrive();
   const { t } = useI18n();
-  const adminView = isAdmin && drive.folderId === "admin";
+  const adminView = isAdmin && (drive.folderId === "admin" || drive.folderId === "developers");
   const activityView = drive.folderId === "activity";
-  const developersView = drive.folderId === "developers";
   const profileView = drive.folderId === "profile";
-  const panelView = adminView || activityView || developersView || profileView;
+  const panelView = adminView || activityView || profileView;
   const openHome = drive.openHome;
   const selectionKey = `${drive.folderId ?? ""}:${drive.query}`;
   const [selection, setSelection] = useState<{ key: string; ids: Set<string> }>({ key: selectionKey, ids: new Set() });
@@ -114,7 +112,7 @@ export function DriveApp({
   }
 
   useEffect(() => {
-    if (drive.folderId === "admin" && !isAdmin) void openHome();
+    if ((drive.folderId === "admin" || drive.folderId === "developers") && !isAdmin) void openHome();
   }, [drive.folderId, isAdmin, openHome]);
 
   useEffect(() => {
@@ -190,7 +188,6 @@ export function DriveApp({
         onDropFiles={(files, folderId) => void drive.uploadFiles(files, folderId)}
         onOpenAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
         onOpenActivity={() => void drive.openActivity()}
-        onOpenDevelopers={() => void drive.openDevelopers()}
         onOpenProfile={() => void drive.openProfile()}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -202,7 +199,6 @@ export function DriveApp({
           quotaBytes={quotaBytes}
           onAdmin={isAdmin ? () => void drive.openAdmin() : undefined}
           onActivity={() => void drive.openActivity()}
-          onDevelopers={() => void drive.openDevelopers()}
           onProfile={() => void drive.openProfile()}
           crumbs={drive.crumbs}
           query={drive.query}
@@ -212,11 +208,9 @@ export function DriveApp({
           hideSearch={panelView || trashView}
         />
         {adminView ? (
-          <AdminPanel username={username} />
+          <AdminPanel key={drive.folderId} username={username} initialTab={drive.folderId === "developers" ? "developers" : "overview"} />
         ) : activityView ? (
           <ActivityPanel />
-        ) : developersView ? (
-          <DeveloperApps />
         ) : profileView ? (
           <ProfilePanel />
         ) : (

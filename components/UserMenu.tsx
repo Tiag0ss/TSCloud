@@ -1,10 +1,9 @@
 "use client";
 
-import { BookOpen, ChevronsUpDown, KeyRound, LogOut, MonitorSmartphone, ScrollText, Shield, Sparkles, UserRound } from "lucide-react";
+import { ChevronsUpDown, LogOut, MonitorSmartphone, ScrollText, Shield, Sparkles, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DropdownMenu, Modal, useTheme, type DropdownItem } from "@tiag0ss/tsui";
-import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 import { formatSize } from "@/components/drive/format";
 import { menuItemLabel } from "@/components/menuItemLabel";
 import { SyncAppsPanel } from "@/components/SyncAppsPanel";
@@ -22,7 +21,6 @@ export function UserMenu({
   quotaBytes = null,
   onAdmin,
   onActivity,
-  onDevelopers,
   onProfile,
   variant = "compact",
   align = "end",
@@ -34,7 +32,6 @@ export function UserMenu({
   quotaBytes?: number | null;
   onAdmin?: () => void;
   onActivity?: () => void;
-  onDevelopers?: () => void;
   onProfile?: () => void;
   variant?: "compact" | "sidebar";
   align?: "start" | "end";
@@ -43,8 +40,6 @@ export function UserMenu({
   const { mode, palette, setMode, setPalette } = useTheme();
   const router = useRouter();
   const [syncOpen, setSyncOpen] = useState(false);
-  const [passwordOpen, setPasswordOpen] = useState(false);
-  const [passwordDone, setPasswordDone] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const label = username || t("account");
   const storageLabel = typeof storageBytes === "number"
@@ -57,8 +52,6 @@ export function UserMenu({
       { id: "profile", label: menuItemLabel(<UserRound className="size-4" />, t("profile")), onClick: () => (onProfile ? onProfile() : router.push("/?folder=profile")) },
       { id: "activity", label: menuItemLabel(<ScrollText className="size-4" />, t("activity")), onClick: () => (onActivity ? onActivity() : router.push("/?folder=activity")) },
       { id: "downloads", label: menuItemLabel(<MonitorSmartphone className="size-4" />, t("downloads")), onClick: () => setSyncOpen(true) },
-      { id: "password", label: menuItemLabel(<KeyRound className="size-4" />, t("changePassword")), onClick: () => { setPasswordDone(false); setPasswordOpen(true); } },
-      { id: "developers", label: menuItemLabel(<BookOpen className="size-4" />, t("developers")), onClick: () => (onDevelopers ? onDevelopers() : router.push("/?folder=developers")) },
       { id: "whats-new", label: menuItemLabel(<Sparkles className="size-4" />, t("whatsNew")), onClick: () => setWhatsNewOpen(true) },
     );
     if (isAdmin) items.push({ id: "admin", label: menuItemLabel(<Shield className="size-4" />, t("admin")), onClick: () => (onAdmin ? onAdmin() : router.push("/?folder=admin")) });
@@ -99,16 +92,6 @@ export function UserMenu({
         onClose={() => setSyncOpen(false)}
       >
         <SyncAppsPanel />
-      </Modal>
-      <Modal
-        open={passwordOpen}
-        title={t("changePassword")}
-        closeLabel={t("close")}
-        onClose={() => setPasswordOpen(false)}
-      >
-        {passwordDone ? <p className="text-sm text-muted-foreground">{t("passwordChanged")}</p> : (
-          <ChangePasswordForm onDone={() => setPasswordDone(true)} />
-        )}
       </Modal>
       <WhatsNewDialog open={whatsNewOpen} onOpenChange={setWhatsNewOpen} />
     </>

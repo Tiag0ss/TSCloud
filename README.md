@@ -223,7 +223,7 @@ npm start
   <img src="./docs/readme/readme-api.png" alt="TSCloud Swagger documentation" width="100%" />
 </p>
 
-Interactive documentation is at [http://127.0.0.1:43127/docs](http://127.0.0.1:43127/docs). Create an OAuth2 client from **Developers** in the account menu, at [http://127.0.0.1:43127/developers](http://127.0.0.1:43127/developers).
+Interactive documentation is at [http://127.0.0.1:43127/docs](http://127.0.0.1:43127/docs). Administrators create an OAuth2 client from **Developers** in Administration, at [http://127.0.0.1:43127/developers](http://127.0.0.1:43127/developers).
 
 The public file API lives under `/api/v1` and expects a Bearer access token. Scopes are `files.read` and `files.write`. It can list, download, and upload ordinary files for the authorised account. Files inside a protected folder are encrypted on the client, so the public API cannot decrypt them and returns `vault_required`.
 

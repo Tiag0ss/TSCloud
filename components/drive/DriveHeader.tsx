@@ -15,7 +15,6 @@ export function DriveHeader({
   quotaBytes = null,
   onAdmin,
   onActivity,
-  onDevelopers,
   onProfile,
   crumbs,
   query,
@@ -31,7 +30,6 @@ export function DriveHeader({
   quotaBytes?: number | null;
   onAdmin?: () => void;
   onActivity?: () => void;
-  onDevelopers?: () => void;
   onProfile?: () => void;
   crumbs: NodeItem[];
   query: string;
@@ -81,7 +79,7 @@ export function DriveHeader({
         </div>
       )}
       <div className="md:hidden">
-        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onAdmin} onActivity={onActivity} onDevelopers={onDevelopers} onProfile={onProfile} align="start" />
+        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onAdmin} onActivity={onActivity} onProfile={onProfile} align="start" />
       </div>
     </header>
   );

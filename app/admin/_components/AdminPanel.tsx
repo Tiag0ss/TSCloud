@@ -10,13 +10,14 @@ import { AdminSettings } from "@/app/admin/_components/AdminSettings";
 import { AdminStats, type AdminOverview } from "@/app/admin/_components/AdminStats";
 import { AdminTabs } from "@/app/admin/_components/AdminTabs";
 import { AdminUsersTable, type AdminUserRow } from "@/app/admin/_components/AdminUsersTable";
+import { DeveloperApps } from "@/app/developers/_components/DeveloperApps";
 import { useI18n } from "@/lib/i18n/provider";
 
-type AdminTab = "overview" | "users" | "settings";
+export type AdminTab = "overview" | "users" | "settings" | "developers";
 
-export function AdminPanel({ username }: { username: string }) {
+export function AdminPanel({ username, initialTab = "overview" }: { username: string; initialTab?: AdminTab }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState<AdminTab>("users");
+  const [tab, setTab] = useState<AdminTab>(initialTab);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [status, setStatus] = useState("");
@@ -90,9 +91,11 @@ export function AdminPanel({ username }: { username: string }) {
           { id: "overview", label: t("adminOverview") },
           { id: "users", label: t("users") },
           { id: "settings", label: t("adminSettings") },
+          { id: "developers", label: t("developers") },
         ]}
         active={tab}
         onChange={setTab}
+        autoFocus
       />
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
       {tab === "overview" ? <AdminStats overview={overview} /> : null}
@@ -105,6 +108,7 @@ export function AdminPanel({ username }: { username: string }) {
         </div>
       ) : null}
       {tab === "settings" ? <AdminSettings /> : null}
+      {tab === "developers" ? <DeveloperApps /> : null}
       <AdminCreateUser open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
       <AdminResetPassword key={resetUser?.id ?? "closed"} user={resetUser} onClose={() => setResetUser(null)} onSaved={load} />
       <AdminQuotaDialog key={quotaUser?.id ?? "closed"} user={quotaUser} onClose={() => setQuotaUser(null)} onSaved={load} />
