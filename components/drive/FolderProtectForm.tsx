@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Field, PasswordInput } from "@tiag0ss/tsui";
 import type { NodeItem } from "@/components/drive/types";
 import { protectVaultFolder, rekeyVaultFolder } from "@/lib/vaultActions";
 import { useI18n } from "@/lib/i18n/provider";
@@ -54,32 +52,34 @@ export function FolderProtectForm({
     >
       <p className="text-sm text-muted-foreground">{changing ? t("changeFolderPasswordLead") : t("protectLead")}</p>
       {changing ? (
-        <>
-          <Label htmlFor="folder-current-password">{t("currentFolderPassword")}</Label>
-          <Input
+        <Field label={t("currentFolderPassword")} htmlFor="folder-current-password">
+          <PasswordInput
             id="folder-current-password"
-            type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
             autoComplete="off"
+            showLabel={t("showPassword")}
+            hideLabel={t("hidePassword")}
           />
-        </>
+        </Field>
       ) : null}
-      <Label htmlFor="folder-new-password">{changing ? t("newFolderPassword") : t("folderPassword")}</Label>
-      <Input
-        id="folder-new-password"
-        type="password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        autoComplete="off"
-      />
+      <Field label={changing ? t("newFolderPassword") : t("folderPassword")} htmlFor="folder-new-password">
+        <PasswordInput
+          id="folder-new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="off"
+          showLabel={t("showPassword")}
+          hideLabel={t("hidePassword")}
+        />
+      </Field>
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
         {changing ? (
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             disabled={busy || !currentPassword}
             onClick={() => void submit(null)}
           >

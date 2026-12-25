@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tiag0ss/tsui";
 import type { NodeItem } from "@/components/drive/types";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -29,8 +29,8 @@ export function DeleteConfirm({
       )}
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onCancel}>{t("cancel")}</Button>
-        <Button variant="destructive" onClick={async () => {
+        <Button variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
+        <Button variant="danger" onClick={async () => {
           const deleted: NodeItem[] = [];
           for (const node of nodes) {
             const res = await fetch(`/api/nodes/${node.id}`, { method: "DELETE" });

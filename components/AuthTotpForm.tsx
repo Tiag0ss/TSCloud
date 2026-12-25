@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Banner, Button, Field, InputOtp, Stack, TextBox } from "@tiag0ss/tsui";
+import { useEffect, useState } from "react";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -18,19 +16,29 @@ export function AuthTotpForm({
 }) {
   const { t } = useI18n();
   const [code, setCode] = useState("");
+  const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const canSubmit = recovery ? Boolean(code.trim()) : code.length === 6;
+
+  useEffect(() => {
+    if (recovery) {
+      document.getElementById("totp-recovery")?.focus();
+      return;
+    }
+    document.querySelector<HTMLInputElement>(".tsui-otp-cell")?.focus();
+  }, [recovery]);
 
   return (
     <form
-      className="flex flex-col gap-3 rounded-2xl border bg-card p-6 shadow-sm"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (!canSubmit) return;
         setBusy(true);
         setError("");
         let res: Response;
         try {
-          res = await postEncryptedAuth("/api/auth", { action: "totp", challenge, code });
+          res = await postEncryptedAuth("/api/auth", { action: "totp", challenge, code: code.trim() });
         } catch {
           setBusy(false);
           setError(t("secureLoginRequired"));
@@ -51,15 +59,31 @@ export function AuthTotpForm({
         onReady(data.user.username, data.user.role === "admin" ? "admin" : "user", data.user.email ?? null, data.user.totpSetupRequired === true);
       }}
     >
-      <h1 className="font-medium">{t("twoFactor")}</h1>
-      <p className="text-sm text-muted-foreground">{t("totpLead")}</p>
-      <Label htmlFor="totp-code">{t("twoFactorCode")}</Label>
-      <Input id="totp-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <Button type="submit" disabled={busy || !code.trim()}>{busy ? t("loading") : t("login")}</Button>
-      <button type="button" className="text-left text-sm text-muted-foreground hover:text-foreground" onClick={onCancel}>
-        {t("cancel")}
-      </button>
+      <Stack gap={3}>
+        {recovery ? (
+          <Field label={t("recoveryCode")} htmlFor="totp-recovery">
+            <TextBox id="totp-recovery" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" />
+          </Field>
+        ) : (
+          <Field label={t("twoFactorCode")}>
+            <InputOtp value={code} onChange={setCode} disabled={busy} invalid={Boolean(error)} />
+          </Field>
+        )}
+        {error ? <Banner tone="error">{error}</Banner> : null}
+        <Button type="submit" disabled={busy || !canSubmit} loading={busy}>{busy ? t("loading") : t("login")}</Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setRecovery((value) => !value);
+            setCode("");
+            setError("");
+          }}
+        >
+          {recovery ? t("useAuthenticatorCode") : t("useRecoveryCode")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
+      </Stack>
     </form>
   );
 }

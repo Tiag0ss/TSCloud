@@ -1,9 +1,7 @@
 "use client";
 
+import { Button, TextBox, Label } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AdminShareSettings() {
@@ -60,7 +58,7 @@ export function AdminShareSettings() {
       <h2 className="font-medium">{t("shareExpires")}</h2>
       <p className="text-sm text-muted-foreground">{t("shareDefaultDaysLead")}</p>
       <Label htmlFor="share-link-days">{t("shareDefaultDays")}</Label>
-      <Input id="share-link-days" type="number" min={0} max={3650} step={1} value={days} onChange={(event) => setDays(event.target.value)} />
+      <TextBox id="share-link-days" type="number" min={0} max={3650} step={1} value={days} onChange={(event) => setDays(event.target.value)} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">{t("settingsSaved")}</p> : null}
       <Button type="submit" disabled={busy}>{busy ? t("saving") : t("save")}</Button>

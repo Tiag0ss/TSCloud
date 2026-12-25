@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   partialPrefetching: false,
   serverExternalPackages: ["mysql2", "nodemailer"],
+  transpilePackages: ["@tiag0ss/tsui"],
   turbopack: {
     rules: {
       "*.css": {

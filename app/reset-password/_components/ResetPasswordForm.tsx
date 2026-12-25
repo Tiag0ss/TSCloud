@@ -1,12 +1,10 @@
 "use client";
 
+import { Button, Label, PasswordInput } from "@tiag0ss/tsui";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -77,9 +75,9 @@ export function ResetPasswordForm() {
     >
       <p className="text-sm text-muted-foreground">{t("resetPasswordLead")}</p>
       <Label htmlFor="new-password">{t("newPassword")}</Label>
-      <Input id="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+      <PasswordInput id="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
       <Label htmlFor="confirm-password">{t("confirmPassword")}</Label>
-      <Input id="confirm-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+      <PasswordInput id="confirm-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button type="submit" disabled={busy}>{busy ? t("loading") : t("resetPassword")}</Button>
     </form>

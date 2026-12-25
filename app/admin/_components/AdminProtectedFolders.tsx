@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button, Modal } from "@tiag0ss/tsui";
 import type { AdminUserRow } from "@/app/admin/_components/AdminUsersTable";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -46,11 +45,8 @@ export function AdminProtectedFolders({
   }, [user, t]);
 
   return (
-    <Dialog open={user !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("protectedFolders")}</DialogTitle>
-        </DialogHeader>
+    <Modal open={user !== null} title={t("protectedFolders")} size="lg" closeLabel={t("close")} onClose={onClose}>
+      <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{t("protectedFoldersLead")}</p>
         <p className="font-medium">{user?.username}</p>
         {folders === null ? <p className="text-sm text-muted-foreground">{t("loading")}</p> : null}
@@ -68,7 +64,7 @@ export function AdminProtectedFolders({
               ) : (
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={busyId === folder.id}
                   onClick={async () => {
                     setBusyId(folder.id);
@@ -89,9 +85,9 @@ export function AdminProtectedFolders({
           ))}
         </ul>
         <div className="flex justify-end">
-          <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
+          <Button variant="secondary" onClick={onClose}>{t("cancel")}</Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   );
 }

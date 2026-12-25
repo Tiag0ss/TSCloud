@@ -1,10 +1,9 @@
 "use client";
 
+import { Button, PasswordInput, TextArea } from "@tiag0ss/tsui";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -79,7 +78,7 @@ export default function SharePage() {
           }}
         >
           <p>{t("needSharePassword")}</p>
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
+          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
           <Button type="submit">{t("unlock")}</Button>
         </form>
       ) : null}
@@ -88,7 +87,7 @@ export default function SharePage() {
         <>
           <p className="font-medium">{payload.node.name}</p>
           {payload.node.kind === "file" ? (
-            <Button variant="outline" onClick={async () => {
+            <Button variant="secondary" onClick={async () => {
               const res = await fetch(`/api/public/${token}?download=1`);
               if (!res.ok) {
                 setError(res.status === 410 ? t("shareExpired") : t("error"));
@@ -105,7 +104,7 @@ export default function SharePage() {
           ) : null}
           {payload.text !== null && payload.text !== undefined ? (
             <>
-              <textarea className="min-h-64 rounded-lg border bg-card p-3 font-mono text-sm" value={text} readOnly={payload.permission !== "edit"} onChange={(e) => setText(e.target.value)} />
+              <TextArea className="min-h-64 font-mono text-sm" value={text} readOnly={payload.permission !== "edit"} onChange={(e) => setText(e.target.value)} />
               {payload.permission === "edit" ? (
                 <Button onClick={async () => {
                   await fetch(`/api/public/${token}`, { method: "PUT", body: text });

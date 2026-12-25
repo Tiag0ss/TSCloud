@@ -1,9 +1,7 @@
 "use client";
 
+import { Button, TextBox, Label } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AdminHistorySettings() {
@@ -60,7 +58,7 @@ export function AdminHistorySettings() {
       <h2 className="font-medium">{t("historyRetention")}</h2>
       <p className="text-sm text-muted-foreground">{t("historyRetentionLead")}</p>
       <Label htmlFor="history-content-days">{t("historyRetentionDays")}</Label>
-      <Input
+      <TextBox
         id="history-content-days"
         type="number"
         min={1}

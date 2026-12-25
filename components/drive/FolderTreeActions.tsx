@@ -1,62 +1,49 @@
-"use client";
-
-import type { ComponentType, ReactNode } from "react";
+import type { DropdownItem } from "@tiag0ss/tsui";
 import type { FolderTreeAction, FolderTreeNode } from "@/components/FolderTree";
-import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-type ActionItem = ComponentType<{
-  onClick?: () => void;
-  variant?: "default" | "destructive";
-  children?: ReactNode;
-}>;
-
-export function FolderTreeActions({
+export function folderTreeActionItems({
   node,
   starred,
-  Item,
+  t,
   onAction,
 }: {
   node: FolderTreeNode;
   starred: boolean;
-  Item: ActionItem;
+  t: (key: MessageKey) => string;
   onAction: (action: FolderTreeAction, node: FolderTreeNode) => void;
-}) {
-  const { t } = useI18n();
+}): DropdownItem[] {
   const isDriveRoot = !node.grantRoot && !node.parentId && !node.name;
   const isRoot = isDriveRoot || Boolean(node.grantRoot);
   const canMutate = !node.shared || node.permission === "edit";
   const ownerActions = !node.shared;
-
-  return (
-    <>
-      <Item onClick={() => onAction("favorite", node)}>
-        {starred ? t("removeFavorite") : t("addFavorite")}
-      </Item>
-      {node.locked ? null : (
-        <Item onClick={() => onAction("download", node)}>{t("download")}</Item>
-      )}
-      {isRoot || !canMutate ? null : (
-        <Item onClick={() => onAction("style", node)}>{t("customizeFolder")}</Item>
-      )}
-      {isRoot || !canMutate ? null : (
-        <Item onClick={() => onAction("move", node)}>{t("move")}</Item>
-      )}
-      {isRoot || !canMutate ? null : (
-        <Item onClick={() => onAction("rename", node)}>{t("rename")}</Item>
-      )}
-      {ownerActions && !node.protected && !node.inVault ? (
-        <Item onClick={() => onAction("share", node)}>{t("share")}</Item>
-      ) : null}
-      {isRoot || !ownerActions || node.locked ? null : (
-        <Item onClick={() => onAction("protect", node)}>
-          {node.protected ? t("changeFolderPassword") : t("protect")}
-        </Item>
-      )}
-      {isRoot || !canMutate ? null : (
-        <Item variant="destructive" onClick={() => onAction("delete", node)}>
-          {t("delete")}
-        </Item>
-      )}
-    </>
-  );
+  const items: DropdownItem[] = [
+    {
+      id: "favorite",
+      label: starred ? t("removeFavorite") : t("addFavorite"),
+      onClick: () => onAction("favorite", node),
+    },
+  ];
+  if (!node.locked) {
+    items.push({ id: "download", label: t("download"), onClick: () => onAction("download", node) });
+  }
+  if (!isRoot && canMutate) {
+    items.push({ id: "style", label: t("customizeFolder"), onClick: () => onAction("style", node) });
+    items.push({ id: "move", label: t("move"), onClick: () => onAction("move", node) });
+    items.push({ id: "rename", label: t("rename"), onClick: () => onAction("rename", node) });
+  }
+  if (ownerActions && !node.protected && !node.inVault) {
+    items.push({ id: "share", label: t("share"), onClick: () => onAction("share", node) });
+  }
+  if (!isRoot && ownerActions && !node.locked) {
+    items.push({
+      id: "protect",
+      label: node.protected ? t("changeFolderPassword") : t("protect"),
+      onClick: () => onAction("protect", node),
+    });
+  }
+  if (!isRoot && canMutate) {
+    items.push({ id: "delete", label: t("delete"), onClick: () => onAction("delete", node) });
+  }
+  return items;
 }

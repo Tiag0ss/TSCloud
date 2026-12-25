@@ -1,8 +1,8 @@
 "use client";
 
+import { Button } from "@tiag0ss/tsui";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { formatWhen } from "@/components/drive/format";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -126,7 +126,7 @@ export function ProfileSessions() {
                 </div>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={busyId === session.id}
                   onClick={() => void revoke("session", session.id)}
@@ -155,7 +155,7 @@ export function ProfileSessions() {
                 </div>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={busyId === device.id}
                   onClick={() => void revoke("device", device.id)}

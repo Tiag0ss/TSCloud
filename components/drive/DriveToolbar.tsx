@@ -1,14 +1,8 @@
 "use client";
 
 import { Download, FolderInput, Trash2, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { DriveCreateActions } from "@/components/drive/DriveCreateActions";
+import { Button, DropdownMenu } from "@tiag0ss/tsui";
+import { driveCreateActionItems } from "@/components/drive/DriveCreateActions";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function DriveToolbar({
@@ -50,12 +44,10 @@ export function DriveToolbar({
         <Button onClick={onNewFolder}>{t("newFolder")}</Button>
       ) : (
         <>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button />}>{t("newItem")}</DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DriveCreateActions Item={DropdownMenuItem} onNewFolder={onNewFolder} onNewFile={onNewFile} />
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <DropdownMenu
+            label={t("newItem")}
+            items={driveCreateActionItems({ t, onNewFolder, onNewFile })}
+          />
           <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-sm">
             <Upload className="size-3.5" />
             {busy ? t("loading") : t("upload")}
@@ -64,28 +56,24 @@ export function DriveToolbar({
         </>
       )}
       {selectedCount > 0 && onDownloadSelected ? (
-        <Button variant="outline" onClick={onDownloadSelected}>
-          <Download className="size-3.5" />
+        <Button variant="secondary" icon={<Download className="size-3.5" />} onClick={onDownloadSelected}>
           {t("downloadSelected")}
         </Button>
       ) : canDownloadFolder && onDownloadFolder ? (
-        <Button variant="outline" onClick={onDownloadFolder}>
-          <Download className="size-3.5" />
+        <Button variant="secondary" icon={<Download className="size-3.5" />} onClick={onDownloadFolder}>
           {t("download")}
         </Button>
       ) : null}
       {selectedCount > 0 && onMoveSelected ? (
-        <Button variant="outline" onClick={onMoveSelected}>
-          <FolderInput className="size-3.5" />
+        <Button variant="secondary" icon={<FolderInput className="size-3.5" />} onClick={onMoveSelected}>
           {t("move")}
         </Button>
       ) : null}
       {trashView && onEmptyTrash ? (
-        <Button variant="outline" onClick={onEmptyTrash}>{t("emptyTrash")}</Button>
+        <Button variant="secondary" onClick={onEmptyTrash}>{t("emptyTrash")}</Button>
       ) : null}
       {selectedCount > 0 && onDeleteSelected ? (
-        <Button variant="outline" onClick={onDeleteSelected}>
-          <Trash2 className="size-3.5" />
+        <Button variant="secondary" icon={<Trash2 className="size-3.5" />} onClick={onDeleteSelected}>
           {t("deleteSelected")}
         </Button>
       ) : null}

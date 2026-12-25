@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tiag0ss/tsui";
 import { formatSize, formatWhen } from "@/components/drive/format";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -47,12 +47,12 @@ export function FileHistoryRow({
         </div>
         {item.available ? (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={onPreview}>{t("preview")}</Button>
-            <Button size="sm" variant="outline" onClick={onDownload}>{t("download")}</Button>
+            <Button size="sm" variant="secondary" onClick={onPreview}>{t("preview")}</Button>
+            <Button size="sm" variant="secondary" onClick={onDownload}>{t("download")}</Button>
             {!item.current ? (
               pending ? (
                 <>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={onCancelRestore}>
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={onCancelRestore}>
                     {t("cancel")}
                   </Button>
                   <Button size="sm" disabled={busy} onClick={onRestore}>
@@ -60,7 +60,7 @@ export function FileHistoryRow({
                   </Button>
                 </>
               ) : (
-                <Button size="sm" variant="outline" onClick={onAskRestore}>{t("restore")}</Button>
+                <Button size="sm" variant="secondary" onClick={onAskRestore}>{t("restore")}</Button>
               )
             ) : null}
           </div>

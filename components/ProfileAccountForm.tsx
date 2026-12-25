@@ -1,10 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Field, Modal, PasswordInput, TextBox } from "@tiag0ss/tsui";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -73,43 +70,42 @@ export function ProfileAccountForm({
           <p className="mt-1 text-sm text-muted-foreground">{t("profileEmailLead")}</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-username">{t("username")}</Label>
-            <Input id="profile-username" value={username} readOnly disabled />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-email">{t("email")}</Label>
-            <Input id="profile-email" type="email" value={nextEmail} onChange={(e) => setNextEmail(e.target.value)} autoComplete="email" />
-          </div>
+          <Field label={t("username")} htmlFor="profile-username">
+            <TextBox id="profile-username" value={username} readOnly disabled />
+          </Field>
+          <Field label={t("email")} htmlFor="profile-email">
+            <TextBox id="profile-email" type="email" value={nextEmail} onChange={(e) => setNextEmail(e.target.value)} autoComplete="email" />
+          </Field>
         </div>
         {status ? <p className="text-sm text-muted-foreground">{status}</p> : null}
         <div className="flex justify-end">
           <Button type="submit" disabled={!dirty}>{t("save")}</Button>
         </div>
       </form>
-      <Dialog open={confirmOpen} onOpenChange={(open) => { setConfirmOpen(open); if (!open) setCurrentPassword(""); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("profileConfirmEmail")}</DialogTitle>
-            <DialogDescription>{t("profileConfirmEmailLead")}</DialogDescription>
-          </DialogHeader>
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveEmail();
-            }}
-          >
-            <Label htmlFor="profile-email-password">{t("currentPassword")}</Label>
-            <Input id="profile-email-password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
-            {dialogStatus ? <p className="text-sm text-destructive">{dialogStatus}</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)}>{t("cancel")}</Button>
-              <Button type="submit" disabled={busy || !currentPassword}>{busy ? t("saving") : t("save")}</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <Modal
+        open={confirmOpen}
+        title={t("profileConfirmEmail")}
+        closeLabel={t("close")}
+        onClose={() => { setConfirmOpen(false); setCurrentPassword(""); }}
+      >
+        <p className="mb-3 text-sm text-muted-foreground">{t("profileConfirmEmailLead")}</p>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveEmail();
+          }}
+        >
+          <Field label={t("currentPassword")} htmlFor="profile-email-password">
+            <PasswordInput id="profile-email-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
+          </Field>
+          {dialogStatus ? <p className="text-sm text-destructive">{dialogStatus}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setConfirmOpen(false)}>{t("cancel")}</Button>
+            <Button type="submit" disabled={busy || !currentPassword}>{busy ? t("saving") : t("save")}</Button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

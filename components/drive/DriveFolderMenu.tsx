@@ -1,18 +1,15 @@
-"use client";
-
-import {
-  ContextMenuItem,
-  ContextMenuSeparator,
-} from "@/components/ui/context-menu";
-import { DriveCreateActions } from "@/components/drive/DriveCreateActions";
-import { DriveNodeActions } from "@/components/drive/DriveNodeActions";
+import type { DropdownItem } from "@tiag0ss/tsui";
+import { driveCreateActionItems } from "@/components/drive/DriveCreateActions";
+import { driveNodeActionItems } from "@/components/drive/DriveNodeActions";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-export function DriveFolderMenu({
+export function folderMenuItems({
   folder,
   favorite,
   canCreate,
   canCreateFiles = true,
+  t,
   onEdit,
   onHistory,
   onDialog,
@@ -26,6 +23,7 @@ export function DriveFolderMenu({
   favorite: boolean;
   canCreate: boolean;
   canCreateFiles?: boolean;
+  t: (key: MessageKey) => string;
   onEdit: (node: NodeItem) => void;
   onHistory: (node: NodeItem) => void;
   onDialog: (dialog: DriveDialog) => void;
@@ -34,27 +32,25 @@ export function DriveFolderMenu({
   onDownload: (node: NodeItem) => void;
   onNewFolder: () => void;
   onNewFile: (ext: string) => void;
-}) {
+}): DropdownItem[] {
   const showFolder = Boolean(folder && !folder.home && folder.id !== "home" && folder.id !== "favorites" && folder.id !== "shared");
-  return (
-    <>
-      {showFolder && folder ? (
-        <DriveNodeActions
-          node={folder}
-          favorite={favorite}
-          Item={ContextMenuItem}
-          onEdit={onEdit}
-          onHistory={onHistory}
-          onDialog={onDialog}
-          onField={onField}
-          onFavorite={onFavorite}
-          onDownload={onDownload}
-        />
-      ) : null}
-      {showFolder && canCreate ? <ContextMenuSeparator /> : null}
-      {canCreate ? (
-        <DriveCreateActions Item={ContextMenuItem} files={canCreateFiles} onNewFolder={onNewFolder} onNewFile={onNewFile} />
-      ) : null}
-    </>
-  );
+  const items: DropdownItem[] = [];
+  if (showFolder && folder) {
+    items.push(...driveNodeActionItems({
+      node: folder,
+      favorite,
+      t,
+      onEdit,
+      onHistory,
+      onDialog,
+      onField,
+      onFavorite,
+      onDownload,
+    }));
+  }
+  if (showFolder && canCreate) items.push({ id: "folder-sep", label: "", separator: true });
+  if (canCreate) {
+    items.push(...driveCreateActionItems({ t, files: canCreateFiles, onNewFolder, onNewFile }));
+  }
+  return items;
 }

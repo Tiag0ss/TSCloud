@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Field, PasswordInput } from "@tiag0ss/tsui";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -46,12 +44,15 @@ export function ChangePasswordForm({ onDone, actionsEnd = false }: { onDone: () 
         onDone();
       }}
     >
-      <Label htmlFor="current-password">{t("currentPassword")}</Label>
-      <Input id="current-password" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
-      <Label htmlFor="new-password">{t("newPassword")}</Label>
-      <Input id="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-      <Label htmlFor="confirm-password">{t("confirmPassword")}</Label>
-      <Input id="confirm-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+      <Field label={t("currentPassword")} htmlFor="current-password">
+        <PasswordInput id="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
+      </Field>
+      <Field label={t("newPassword")} htmlFor="new-password">
+        <PasswordInput id="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
+      </Field>
+      <Field label={t("confirmPassword")} htmlFor="confirm-password">
+        <PasswordInput id="confirm-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
+      </Field>
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
       <div className={actionsEnd ? "flex justify-end" : undefined}>
         <Button type="submit" disabled={busy}>{busy ? t("saving") : t("save")}</Button>

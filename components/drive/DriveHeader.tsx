@@ -1,8 +1,7 @@
 "use client";
 
-import { FolderTree as FolderTreeIcon, Search } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Icon, IconButton, InputGroup, InputGroupAddon, TextBox } from "@tiag0ss/tsui";
+import { FolderTree as FolderTreeIcon } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { UserMenu } from "@/components/UserMenu";
 import type { NodeItem } from "@/components/drive/types";
@@ -46,9 +45,7 @@ export function DriveHeader({
     <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3 md:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="flex items-center gap-2 md:hidden">
-          <Button size="icon-sm" variant="outline" onClick={onOpenNav} aria-label={t("folders")}>
-            <FolderTreeIcon className="size-4" />
-          </Button>
+          <IconButton label={t("folders")} icon={<FolderTreeIcon className="size-4" />} onClick={onOpenNav} />
           <BrandLogo markOnly size={28} />
         </div>
         <nav className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
@@ -69,13 +66,22 @@ export function DriveHeader({
         </nav>
       </div>
       {hideSearch ? <span className="ml-auto" /> : (
-        <div className="relative ml-auto w-full sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-8" value={query} onChange={(e) => onQuery(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
+        <div className="ml-auto w-full sm:w-72">
+          <InputGroup>
+            <InputGroupAddon>
+              <Icon name="search" size={14} />
+            </InputGroupAddon>
+            <TextBox
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+              placeholder={t("search")}
+              aria-label={t("search")}
+            />
+          </InputGroup>
         </div>
       )}
       <div className="md:hidden">
-        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onAdmin} onActivity={onActivity} onDevelopers={onDevelopers} onProfile={onProfile} />
+        <UserMenu username={username} isAdmin={isAdmin} onLogout={onLogout} storageBytes={storageBytes} quotaBytes={quotaBytes} onAdmin={onAdmin} onActivity={onActivity} onDevelopers={onDevelopers} onProfile={onProfile} align="start" />
       </div>
     </header>
   );

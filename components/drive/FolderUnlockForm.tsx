@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button, Field, PasswordInput } from "@tiag0ss/tsui";
 import type { NodeItem } from "@/components/drive/types";
 import { unlockVaultFolder } from "@/lib/vaultActions";
 import { useI18n } from "@/lib/i18n/provider";
@@ -43,7 +41,7 @@ export function FolderUnlockForm({
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{t("folderRecoverImpossible")}</p>
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => setMode("unlock")}>{t("cancel")}</Button>
+          <Button type="button" variant="secondary" onClick={() => setMode("unlock")}>{t("cancel")}</Button>
         </div>
       </div>
     );
@@ -57,14 +55,16 @@ export function FolderUnlockForm({
         void unlock();
       }}
     >
-      <Label htmlFor="folder-unlock-password">{t("folderPassword")}</Label>
-      <Input
-        id="folder-unlock-password"
-        type="password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        autoComplete="off"
-      />
+      <Field label={t("folderPassword")} htmlFor="folder-unlock-password">
+        <PasswordInput
+          id="folder-unlock-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="off"
+          showLabel={t("showPassword")}
+          hideLabel={t("hidePassword")}
+        />
+      </Field>
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
       <button
         type="button"
@@ -77,7 +77,7 @@ export function FolderUnlockForm({
         {t("forgotFolderPassword")}
       </button>
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+        <Button type="button" variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
         <Button type="submit" disabled={busy || !password}>{busy ? t("loading") : t("unlock")}</Button>
       </div>
     </form>

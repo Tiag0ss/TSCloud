@@ -1,9 +1,7 @@
 "use client";
 
+import { Button, Label, PasswordInput, TextBox } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AdminOfficeSettings() {
@@ -72,7 +70,7 @@ export function AdminOfficeSettings() {
       <h2 className="font-medium">{t("officeSettings")}</h2>
       <p className="text-sm text-muted-foreground">{t("officeSettingsLead")}</p>
       <Label htmlFor="office-url">{t("officeUrl")}</Label>
-      <Input
+      <TextBox
         id="office-url"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
@@ -80,7 +78,7 @@ export function AdminOfficeSettings() {
         autoComplete="off"
       />
       <Label htmlFor="office-internal-url">{t("officeInternalUrl")}</Label>
-      <Input
+      <TextBox
         id="office-internal-url"
         value={internalUrl}
         onChange={(e) => setInternalUrl(e.target.value)}
@@ -89,7 +87,7 @@ export function AdminOfficeSettings() {
       />
       <p className="text-xs text-muted-foreground">{t("officeInternalUrlHint")}</p>
       <Label htmlFor="office-app-url">{t("officeAppInternalUrl")}</Label>
-      <Input
+      <TextBox
         id="office-app-url"
         value={appInternalUrl}
         onChange={(e) => setAppInternalUrl(e.target.value)}
@@ -98,12 +96,13 @@ export function AdminOfficeSettings() {
       />
       <p className="text-xs text-muted-foreground">{t("officeAppInternalUrlHint")}</p>
       <Label htmlFor="office-jwt">{t("officeJwtSecret")}</Label>
-      <Input
+      <PasswordInput
         id="office-jwt"
-        type="password"
         value={jwtSecret}
         onChange={(e) => setJwtSecret(e.target.value)}
         autoComplete="new-password"
+        showLabel={t("showPassword")}
+        hideLabel={t("hidePassword")}
       />
       {jwtSecretSet ? <p className="text-xs text-muted-foreground">{t("officeJwtSecretSet")}</p> : null}
       {reachable === true ? <p className="text-sm text-muted-foreground">{t("officeReachable")}</p> : null}

@@ -1,10 +1,8 @@
 "use client";
 
+import { Button, Label, TextArea, TextBox } from "@tiag0ss/tsui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 
 type ClientRow = { id: string; name: string; redirectUris: string[]; createdAt: string };
@@ -74,11 +72,11 @@ export function DeveloperApps() {
       >
         <h2 className="font-medium">{t("createApp")}</h2>
         <Label htmlFor="app-name">{t("oauthAppName")}</Label>
-        <Input id="app-name" value={name} onChange={(event) => setName(event.target.value)} />
+        <TextBox id="app-name" value={name} onChange={(event) => setName(event.target.value)} />
         <Label htmlFor="app-redirect">{t("redirectUris")}</Label>
-        <textarea
+        <TextArea
           id="app-redirect"
-          className="min-h-20 rounded-lg border bg-transparent px-2.5 py-2 text-sm"
+          rows={3}
           value={redirect}
           onChange={(event) => setRedirect(event.target.value)}
         />
@@ -106,7 +104,7 @@ export function DeveloperApps() {
               </div>
               <Button
                 size="sm"
-                variant="destructive"
+                variant="danger"
                 onClick={async () => {
                   await fetch(`/api/oauth/clients/${client.id}`, { method: "DELETE" });
                   if (created?.id === client.id) setCreated(null);

@@ -1,9 +1,9 @@
 "use client";
 
+import { Button } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
 import { AuthScreen } from "@/components/AuthScreen";
 import { BrandLogo } from "@/components/BrandLogo";
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AuthorizeForm() {
@@ -109,7 +109,7 @@ export function AuthorizeForm() {
             ))}
           </ul>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => void decide(false)}>{t("denyAccess")}</Button>
+            <Button variant="secondary" disabled={busy} onClick={() => void decide(false)}>{t("denyAccess")}</Button>
             <Button disabled={busy} onClick={() => void decide(true)}>{t("allowAccess")}</Button>
           </div>
         </>

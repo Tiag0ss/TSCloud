@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tiag0ss/tsui";
 import { formatSize, formatWhen } from "@/components/drive/format";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -66,26 +66,26 @@ export function AdminUsersTable({
               <td className="hidden px-4 py-2.5 text-muted-foreground lg:table-cell">{formatWhen(user.createdAt, locale)}</td>
               <td className="px-4 py-2.5">
                 <div className="flex flex-wrap justify-end gap-1">
-                  <Button size="sm" variant="outline" onClick={() => onReset(user)}>{t("resetPassword")}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => onReset(user)}>{t("resetPassword")}</Button>
                   {user.totpEnabled ? (
-                    <Button size="sm" variant="outline" onClick={() => onResetTotp(user)}>{t("resetTwoFactor")}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => onResetTotp(user)}>{t("resetTwoFactor")}</Button>
                   ) : null}
-                  <Button size="sm" variant="outline" onClick={() => onProtected(user)}>{t("protectedFolders")}</Button>
-                  <Button size="sm" variant="outline" onClick={() => onQuota(user)}>{t("quota")}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => onProtected(user)}>{t("protectedFolders")}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => onQuota(user)}>{t("quota")}</Button>
                   {user.username === currentUsername ? null : (
-                    <Button size="sm" variant="outline" onClick={() => void onPatch(user.id, { disabled: !user.disabled })}>
+                    <Button size="sm" variant="secondary" onClick={() => void onPatch(user.id, { disabled: !user.disabled })}>
                       {user.disabled ? t("enable") : t("disable")}
                     </Button>
                   )}
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => void onPatch(user.id, { role: user.role === "admin" ? "user" : "admin" })}
                   >
                     {user.role === "admin" ? t("removeAdmin") : t("makeAdmin")}
                   </Button>
                   {user.username === currentUsername ? null : (
-                    <Button size="sm" variant="destructive" onClick={() => onDelete(user)}>
+                    <Button size="sm" variant="danger" onClick={() => onDelete(user)}>
                       {t("delete")}
                     </Button>
                   )}

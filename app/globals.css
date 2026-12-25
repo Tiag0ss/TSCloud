@@ -129,3 +129,97 @@
     @apply font-sans;
   }
 }
+
+/* TSUI sets body colours for standalone apps; keep the TSCloud chrome. */
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* ContextMenu wraps children in a block; keep table rows valid. */
+tbody .tsui-context-menu,
+tbody .contents {
+  display: contents;
+}
+
+/* Keep account menus and nested appearance lists inside the viewport. */
+.tscloud-user-menu-end .tsui-dropdown-menu {
+  left: auto;
+  right: 0;
+}
+.tscloud-user-menu-end .tsui-dropdown-nested {
+  left: auto;
+  right: calc(100% - 0.2rem);
+}
+.tscloud-user-menu-start .tsui-dropdown-menu {
+  left: 0;
+  right: auto;
+}
+.tscloud-user-menu-start .tsui-dropdown-nested {
+  left: calc(100% - 0.2rem);
+  right: auto;
+}
+.tscloud-user-menu-sidebar .tsui-dropdown {
+  display: block;
+  width: 100%;
+}
+.tscloud-user-menu-sidebar .tsui-dropdown > .tsui-btn {
+  width: 100%;
+  justify-content: flex-start;
+}
+.tscloud-user-menu-sidebar .tsui-dropdown-menu:not(.tsui-dropdown-nested) {
+  top: auto;
+  bottom: calc(100% + 0.3rem);
+  left: 0;
+  right: 0;
+  min-width: 100%;
+}
+.tscloud-user-menu-sidebar .tsui-dropdown-nested {
+  top: auto;
+  bottom: 0;
+  left: calc(100% - 0.2rem);
+}
+
+/* Row and tree action menus open from the trailing edge. */
+td .tsui-dropdown-menu,
+.group .tsui-dropdown-menu {
+  left: auto;
+  right: 0;
+}
+
+/* Icon-only triggers: keep the menu, drop the boxed button chrome. */
+.tscloud-icon-menu .tsui-dropdown > .tsui-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+  min-width: 1.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+}
+.tscloud-icon-menu .tsui-dropdown > .tsui-btn:hover,
+.tscloud-icon-menu .tsui-dropdown > .tsui-btn[aria-expanded="true"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.tscloud-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tscloud-auth-page .tsui-auth {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+/* Tailwind makes img display:block, so the AuthShell logo needs its own centering. */
+.tscloud-auth-page .tsui-auth-card img {
+  display: block;
+  margin-inline: auto;
+}
+.tscloud-auth-page .tsui-otp {
+  justify-content: center;
+}

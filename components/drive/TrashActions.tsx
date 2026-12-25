@@ -1,31 +1,20 @@
-"use client";
-
-import type { ComponentType, ReactNode } from "react";
+import type { DropdownItem } from "@tiag0ss/tsui";
 import type { NodeItem } from "@/components/drive/types";
-import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-type ActionItem = ComponentType<{
-  onClick?: () => void;
-  variant?: "default" | "destructive";
-  children?: ReactNode;
-}>;
-
-export function TrashActions({
+export function trashActionItems({
   node,
-  Item,
+  t,
   onRestore,
   onPurge,
 }: {
   node: NodeItem;
-  Item: ActionItem;
+  t: (key: MessageKey) => string;
   onRestore: (node: NodeItem) => void;
   onPurge: (node: NodeItem) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <>
-      <Item onClick={() => onRestore(node)}>{t("restoreItem")}</Item>
-      <Item variant="destructive" onClick={() => onPurge(node)}>{t("deleteForever")}</Item>
-    </>
-  );
+}): DropdownItem[] {
+  return [
+    { id: "restore", label: t("restoreItem"), onClick: () => onRestore(node) },
+    { id: "purge", label: t("deleteForever"), onClick: () => onPurge(node) },
+  ];
 }

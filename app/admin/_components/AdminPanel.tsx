@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button, Modal } from "@tiag0ss/tsui";
 import { AdminCreateUser } from "@/app/admin/_components/AdminCreateUser";
 import { AdminProtectedFolders } from "@/app/admin/_components/AdminProtectedFolders";
 import { AdminQuotaDialog } from "@/app/admin/_components/AdminQuotaDialog";
@@ -110,17 +109,14 @@ export function AdminPanel({ username }: { username: string }) {
       <AdminResetPassword key={resetUser?.id ?? "closed"} user={resetUser} onClose={() => setResetUser(null)} onSaved={load} />
       <AdminQuotaDialog key={quotaUser?.id ?? "closed"} user={quotaUser} onClose={() => setQuotaUser(null)} onSaved={load} />
       <AdminProtectedFolders key={protectedUser?.id ?? "closed"} user={protectedUser} onClose={() => setProtectedUser(null)} />
-      <Dialog open={pendingDelete !== null} onOpenChange={(open) => { if (!open) setPendingDelete(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("delete")}</DialogTitle>
-          </DialogHeader>
+      <Modal open={pendingDelete !== null} title={t("delete")} closeLabel={t("close")} onClose={() => setPendingDelete(null)}>
+        <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">{t("confirmDeleteUser")}</p>
           <p className="font-medium">{pendingDelete?.username}</p>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setPendingDelete(null)}>{t("cancel")}</Button>
+            <Button variant="secondary" onClick={() => setPendingDelete(null)}>{t("cancel")}</Button>
             <Button
-              variant="destructive"
+              variant="danger"
               onClick={async () => {
                 if (!pendingDelete) return;
                 const res = await fetch(`/api/admin/users/${pendingDelete.id}`, { method: "DELETE" });
@@ -135,19 +131,16 @@ export function AdminPanel({ username }: { username: string }) {
               {t("delete")}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={pendingTotp !== null} onOpenChange={(open) => { if (!open) setPendingTotp(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("resetTwoFactor")}</DialogTitle>
-          </DialogHeader>
+        </div>
+      </Modal>
+      <Modal open={pendingTotp !== null} title={t("resetTwoFactor")} closeLabel={t("close")} onClose={() => setPendingTotp(null)}>
+        <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">{t("confirmResetTwoFactor")}</p>
           <p className="font-medium">{pendingTotp?.username}</p>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setPendingTotp(null)}>{t("cancel")}</Button>
+            <Button variant="secondary" onClick={() => setPendingTotp(null)}>{t("cancel")}</Button>
             <Button
-              variant="destructive"
+              variant="danger"
               onClick={async () => {
                 if (!pendingTotp) return;
                 await patchUser(pendingTotp.id, { totp: false });
@@ -157,8 +150,8 @@ export function AdminPanel({ username }: { username: string }) {
               {t("resetTwoFactor")}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </Modal>
     </main>
   );
 }

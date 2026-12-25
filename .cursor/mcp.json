@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tsui": {
+      "command": "node",
+      "args": ["/home/tiago/Projects/TSUI/mcp/dist/index.js"]
+    }
+  }
+}

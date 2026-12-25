@@ -1,8 +1,7 @@
 "use client";
 
+import { Button, SearchableSelect } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n/provider";
 
 type Grant = { id: string; username: string; permission: "read" | "edit" };
@@ -45,23 +44,19 @@ export function SharePeople({ nodeId }: { nodeId: string; folder?: boolean }) {
     <div className="flex flex-col gap-3 border-t pt-3">
       <p className="text-sm font-medium">{t("shareWithUser")}</p>
       {users.length === 0 ? <p className="text-sm text-muted-foreground">{t("noUsers")}</p> : null}
-      <Input
-        list="share-users"
+      <SearchableSelect
+        editable
+        freeSolo
         value={username}
-        onChange={(e) => setUsername(e.target.value)}
+        onChange={setUsername}
         placeholder={t("shareUsername")}
-        aria-label={t("shareUsername")}
+        options={users.map((name) => ({ value: name, label: name }))}
       />
-      <datalist id="share-users">
-        {users.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
       <div className="flex gap-2">
-        <Button type="button" variant={permission === "read" ? "default" : "outline"} onClick={() => setPermission("read")}>
+        <Button type="button" variant={permission === "read" ? "primary" : "secondary"} onClick={() => setPermission("read")}>
           {t("shareRead")}
         </Button>
-        <Button type="button" variant={permission === "edit" ? "default" : "outline"} onClick={() => setPermission("edit")}>
+        <Button type="button" variant={permission === "edit" ? "primary" : "secondary"} onClick={() => setPermission("edit")}>
           {t("shareEdit")}
         </Button>
       </div>
@@ -97,7 +92,7 @@ export function SharePeople({ nodeId }: { nodeId: string; folder?: boolean }) {
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={async () => {
               await fetch(`/api/grants?id=${encodeURIComponent(grant.id)}`, { method: "DELETE" });
               await reload();

@@ -1,5 +1,6 @@
 "use client";
 
+import { Checkbox } from "@tiag0ss/tsui";
 import { DriveListingRow } from "@/components/drive/DriveListingRow";
 import { DriveSortHeader } from "@/components/drive/DriveSortHeader";
 import type { SortDir, SortKey } from "@/components/drive/sort";
@@ -57,14 +58,12 @@ export function DriveListingTable({
 }) {
   const { t } = useI18n();
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-visible">
       <table className="w-full text-sm">
         <thead className="border-b text-left text-xs text-muted-foreground">
           <tr>
             <th className="w-10 px-2 py-2 font-medium">
-              <input
-                type="checkbox"
-                className="size-4 accent-primary"
+              <Checkbox
                 checked={rows.length > 0 && rows.every((node) => selectedIds.has(node.id))}
                 aria-label={t("selectAll")}
                 onChange={onToggleAll}

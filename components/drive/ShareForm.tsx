@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button, Field, PasswordInput, SearchableSelect } from "@tiag0ss/tsui";
 import { SharePeople } from "@/components/drive/SharePeople";
 import type { NodeItem } from "@/components/drive/types";
 import { postEncryptedAuth } from "@/lib/authCrypto";
@@ -42,31 +41,30 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
     );
   }
 
+  const expiryOptions = [
+    { value: 0, label: t("shareExpiresNever") },
+    ...[1, 7, 30, 90].map((days) => ({ value: days, label: t("shareExpiresDays").replace("{days}", String(days)) })),
+  ];
+  if (expiresDays > 0 && ![1, 7, 30, 90].includes(expiresDays)) {
+    expiryOptions.push({ value: expiresDays, label: t("shareExpiresDays").replace("{days}", String(expiresDays)) });
+  }
+
   return (
     <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto">
       <p className="text-sm text-muted-foreground">{node.name}</p>
       <p className="text-sm font-medium">{t("shareLink")}</p>
       <div className="flex gap-2">
-        <Button type="button" variant={permission === "read" ? "default" : "outline"} onClick={() => setPermission("read")}>{t("shareRead")}</Button>
-        <Button type="button" variant={permission === "edit" ? "default" : "outline"} onClick={() => setPermission("edit")}>{t("shareEdit")}</Button>
+        <Button type="button" variant={permission === "read" ? "primary" : "secondary"} onClick={() => setPermission("read")}>{t("shareRead")}</Button>
+        <Button type="button" variant={permission === "edit" ? "primary" : "secondary"} onClick={() => setPermission("edit")}>{t("shareEdit")}</Button>
       </div>
-      <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("sharePassword")} autoComplete="off" />
-      <label className="flex flex-col gap-1 text-sm">
-        {t("shareExpires")}
-        <select
-          className="h-8 rounded-lg border bg-background px-2"
+      <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("sharePassword")} autoComplete="off" showLabel={t("showPassword")} hideLabel={t("hidePassword")} />
+      <Field label={t("shareExpires")}>
+        <SearchableSelect
           value={expiresDays}
-          onChange={(e) => setExpiresDays(Number(e.target.value))}
-        >
-          <option value={0}>{t("shareExpiresNever")}</option>
-          {[1, 7, 30, 90].map((days) => (
-            <option key={days} value={days}>{t("shareExpiresDays").replace("{days}", String(days))}</option>
-          ))}
-          {expiresDays > 0 && ![1, 7, 30, 90].includes(expiresDays) ? (
-            <option value={expiresDays}>{t("shareExpiresDays").replace("{days}", String(expiresDays))}</option>
-          ) : null}
-        </select>
-      </label>
+          onChange={(value) => setExpiresDays(typeof value === "number" ? value : 0)}
+          options={expiryOptions}
+        />
+      </Field>
       <Button type="button" onClick={async () => {
         setError("");
         const payload = { nodeId: node.id, permission, password: password || undefined, expiresDays };
@@ -93,7 +91,7 @@ export function ShareForm({ node, onDone }: { node: NodeItem; onDone: () => void
       }}>{t("share")}</Button>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {link ? (
-        <Button type="button" variant="outline" onClick={async () => { await navigator.clipboard.writeText(link); }}>{t("copyLink")}</Button>
+        <Button type="button" variant="secondary" onClick={async () => { await navigator.clipboard.writeText(link); }}>{t("copyLink")}</Button>
       ) : null}
       {link ? <p className="break-all text-sm">{link}</p> : null}
       <SharePeople nodeId={node.id} folder={node.kind === "folder"} />

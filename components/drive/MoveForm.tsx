@@ -1,7 +1,7 @@
 "use client";
 
+import { Button } from "@tiag0ss/tsui";
 import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
 import type { FolderTreeNode } from "@/components/FolderTree";
 import { moveDestinations } from "@/components/drive/moveDestinations";
 import type { NodeItem } from "@/components/drive/types";
@@ -55,7 +55,7 @@ export function MoveForm({
       )}
       {status ? <p className="text-sm text-destructive">{status}</p> : null}
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onCancel}>{t("cancel")}</Button>
+        <Button variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
         <Button disabled={busy || destId === undefined || destinations.length === 0} onClick={async () => {
           if (destId === undefined) return;
           setBusy(true);

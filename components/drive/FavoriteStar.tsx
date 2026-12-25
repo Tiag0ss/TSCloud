@@ -1,7 +1,6 @@
 "use client";
 
 import { Star } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function FavoriteStar({
@@ -13,10 +12,9 @@ export function FavoriteStar({
 }) {
   const { t } = useI18n();
   return (
-    <Button
+    <button
       type="button"
-      size="icon-sm"
-      variant="ghost"
+      className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
       aria-label={active ? t("removeFavorite") : t("addFavorite")}
       aria-pressed={active}
       onClick={(event) => {
@@ -24,7 +22,7 @@ export function FavoriteStar({
         onToggle();
       }}
     >
-      <Star className={`size-4 ${active ? "fill-current text-primary" : "text-muted-foreground"}`} />
-    </Button>
+      <Star className={`size-4 ${active ? "fill-current text-primary" : ""}`} />
+    </button>
   );
 }

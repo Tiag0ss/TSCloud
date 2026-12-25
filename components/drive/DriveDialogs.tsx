@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Button, Modal, TextBox } from "@tiag0ss/tsui";
 import { FileHistoryPanel } from "@/components/FileHistoryPanel";
 import { findAnyFolderPath, isFolderTreeNode, type FolderTreeNode } from "@/components/FolderTree";
 import { treeNodeToItem } from "@/components/drive/format";
@@ -88,16 +86,18 @@ export function DriveDialogs({
   const [historyPreview, setHistoryPreview] = useState(false);
   return (
     <>
-      <Dialog open={historyNode !== null} onOpenChange={(open) => {
-        if (!open && !historyPreview) {
-          onHistory(null);
-          setHistoryPreview(false);
-        }
-      }}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("history")}</DialogTitle>
-          </DialogHeader>
+      <Modal
+        open={historyNode !== null}
+        title={t("history")}
+        size="lg"
+        closeLabel={t("close")}
+        onClose={() => {
+          if (!historyPreview) {
+            onHistory(null);
+            setHistoryPreview(false);
+          }
+        }}
+      >
           {historyNode ? (
             <FileHistoryPanel
               fileId={historyNode.id}
@@ -106,14 +106,15 @@ export function DriveDialogs({
               onPreviewOpen={setHistoryPreview}
             />
           ) : null}
-        </DialogContent>
-      </Dialog>
+      </Modal>
 
-      <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open) { onDialog(null); onStatus(""); } }}>
-        <DialogContent className={dialog?.kind === "style" ? "sm:max-w-md" : undefined}>
-          <DialogHeader>
-            <DialogTitle>{dialogTitle(dialog, t)}</DialogTitle>
-          </DialogHeader>
+      <Modal
+        open={dialog !== null}
+        title={dialogTitle(dialog, t)}
+        size={dialog?.kind === "style" || dialog?.kind === "share" ? "lg" : "md"}
+        closeLabel={t("close")}
+        onClose={() => { onDialog(null); onStatus(""); }}
+      >
           {!dialog ? null : dialog.kind === "share" ? (
             <ShareForm node={dialog.node!} onDone={() => onDialog(null)} />
           ) : dialog.kind === "style" && dialog.node ? (
@@ -142,8 +143,8 @@ export function DriveDialogs({
               <p className="text-sm text-muted-foreground">{t("confirmDeleteForever")}</p>
               <p className="font-medium">{dialog.node?.name}</p>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => onDialog(null)}>{t("cancel")}</Button>
-                <Button variant="destructive" onClick={async () => {
+                <Button variant="secondary" onClick={() => onDialog(null)}>{t("cancel")}</Button>
+                <Button variant="danger" onClick={async () => {
                   if (!dialog.node) return;
                   const res = await fetch(`/api/trash/${dialog.node.id}`, { method: "DELETE" });
                   if (!res.ok) { onStatus(t("error")); return; }
@@ -156,8 +157,8 @@ export function DriveDialogs({
             <div className="flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">{t("confirmEmptyTrash")}</p>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => onDialog(null)}>{t("cancel")}</Button>
-                <Button variant="destructive" onClick={async () => {
+                <Button variant="secondary" onClick={() => onDialog(null)}>{t("cancel")}</Button>
+                <Button variant="danger" onClick={async () => {
                   const res = await fetch("/api/trash", { method: "DELETE" });
                   if (!res.ok) { onStatus(t("error")); return; }
                   onDialog(null);
@@ -226,7 +227,7 @@ export function DriveDialogs({
                 await onLoad(folderId);
               }
             }}>
-              <Input
+              <TextBox
                 type="text"
                 value={field}
                 onChange={(e) => onField(e.target.value)}
@@ -236,8 +237,7 @@ export function DriveDialogs({
               <Button type="submit">{dialog?.kind === "folder" || dialog?.kind === "file" ? t("create") : t("save")}</Button>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
+      </Modal>
     </>
   );
 }

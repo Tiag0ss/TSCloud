@@ -1,9 +1,7 @@
 "use client";
 
+import { Button, TextBox, Label } from "@tiag0ss/tsui";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { BrandLogo } from "@/components/BrandLogo";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
@@ -43,7 +41,7 @@ export function EmailRequired({ onSaved }: { onSaved: (email: string) => void })
         <h1 className="text-lg font-semibold">{t("needEmail")}</h1>
         <p className="text-sm text-muted-foreground">{t("needEmailLead")}</p>
         <Label htmlFor="account-email">{t("email")}</Label>
-        <Input id="account-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        <TextBox id="account-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <Button type="submit" disabled={busy}>{busy ? t("loading") : t("saveEmail")}</Button>
       </form>

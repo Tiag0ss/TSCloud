@@ -1,7 +1,7 @@
 "use client";
 
+import { Button } from "@tiag0ss/tsui";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { NodeGlyph } from "@/components/drive/NodeGlyph";
 import type { NodeItem } from "@/components/drive/types";
 import { FOLDER_COLOR_HEX, FOLDER_COLORS, FOLDER_ICONS, type FolderColor, type FolderIcon } from "@/lib/folderStyle";

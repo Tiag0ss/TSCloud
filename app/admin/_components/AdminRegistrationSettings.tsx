@@ -1,8 +1,7 @@
 "use client";
 
+import { Button, Checkbox } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function AdminRegistrationSettings() {
@@ -57,14 +56,11 @@ export function AdminRegistrationSettings() {
     >
       <h2 className="font-medium">{t("allowRegistration")}</h2>
       <p className="text-sm text-muted-foreground">{t("allowRegistrationLead")}</p>
-      <Label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) => setEnabled(event.target.checked)}
-        />
-        {t("allowRegistration")}
-      </Label>
+      <Checkbox
+        label={t("allowRegistration")}
+        checked={enabled}
+        onChange={(event) => setEnabled(event.target.checked)}
+      />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">{t("settingsSaved")}</p> : null}
       <Button type="submit" disabled={busy}>{busy ? t("saving") : t("save")}</Button>

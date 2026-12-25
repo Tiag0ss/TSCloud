@@ -1,8 +1,8 @@
 "use client";
 
+import { Button } from "@tiag0ss/tsui";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ProfileTwoFactor } from "@/components/ProfileTwoFactor";
-import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function TotpRequired({ onReady }: { onReady: () => void }) {
@@ -19,7 +19,7 @@ export function TotpRequired({ onReady }: { onReady: () => void }) {
         <ProfileTwoFactor enabled={false} required onChanged={() => onReady()} />
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           onClick={async () => {
             await fetch("/api/auth", {
               method: "POST",

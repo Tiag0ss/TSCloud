@@ -2,13 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Lock } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
-import { DriveFolderMenu } from "@/components/drive/DriveFolderMenu";
+import { Button, ContextMenu } from "@tiag0ss/tsui";
+import { folderMenuItems } from "@/components/drive/DriveFolderMenu";
 import { DriveListingTable } from "@/components/drive/DriveListingTable";
 import { sortNodes, type SortDir, type SortKey } from "@/components/drive/sort";
 import type { DriveDialog, NodeItem } from "@/components/drive/types";
@@ -154,33 +149,31 @@ export function DriveListing({
     </>
   );
 
-  const cardClass = `relative mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
+  const cardClass = `relative mx-4 mb-4 flex min-h-0 flex-1 flex-col overflow-visible rounded-2xl border bg-card md:mx-6 ${dragging ? "ring-2 ring-primary" : ""}`;
 
   if (!showFolderMenu) {
     return <div className={cardClass}>{body}</div>;
   }
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger render={<div className={cardClass} />}>
-        {body}
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <DriveFolderMenu
-          folder={folder}
-          favorite={Boolean(folder && favoriteIds.has(folder.id))}
-          canCreate={canCreate}
-          canCreateFiles={canCreateFiles}
-          onEdit={onEdit}
-          onHistory={onHistory}
-          onDialog={onDialog}
-          onField={onField}
-          onFavorite={onFavorite}
-          onDownload={onDownload}
-          onNewFolder={onNewFolder}
-          onNewFile={onNewFile}
-        />
-      </ContextMenuContent>
+    <ContextMenu
+      items={folderMenuItems({
+        folder,
+        favorite: Boolean(folder && favoriteIds.has(folder.id)),
+        canCreate,
+        canCreateFiles,
+        t,
+        onEdit,
+        onHistory,
+        onDialog,
+        onField,
+        onFavorite,
+        onDownload,
+        onNewFolder,
+        onNewFile,
+      })}
+    >
+      <div className={cardClass}>{body}</div>
     </ContextMenu>
   );
 }

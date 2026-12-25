@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tiag0ss/tsui";
 import { useI18n } from "@/lib/i18n/provider";
 
 export function RecoveryCodesPanel({
@@ -23,7 +23,7 @@ export function RecoveryCodesPanel({
       <div className="flex justify-end gap-2">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           onClick={async () => {
             await navigator.clipboard.writeText(codes.join("\n"));
             onCopied();

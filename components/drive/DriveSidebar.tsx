@@ -1,7 +1,7 @@
 "use client";
 
+import { IconButton } from "@tiag0ss/tsui";
 import { Plus, Star, Trash2, Users, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/BrandLogo";
 import { FolderTree, type FolderTreeAction, type FolderTreeNode } from "@/components/FolderTree";
 import { UserMenu } from "@/components/UserMenu";
@@ -73,9 +73,9 @@ export function DriveSidebar({
       >
         <div className="flex items-start justify-between gap-2 px-5 py-5">
           <BrandLogo showTagline />
-          <Button className="md:hidden" size="icon-sm" variant="ghost" onClick={onClose} aria-label={t("cancel")}>
-            <X className="size-4" />
-          </Button>
+          <span className="md:hidden">
+            <IconButton label={t("cancel")} icon={<X className="size-4" />} onClick={onClose} />
+          </span>
         </div>
         <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3">
           <button
@@ -110,9 +110,7 @@ export function DriveSidebar({
           </button>
           <div className="mt-4 flex items-center justify-between px-3 pb-2">
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("folders")}</p>
-            <Button size="icon-xs" variant="ghost" aria-label={t("newFolder")} onClick={onNewRootFolder}>
-              <Plus className="size-3.5" />
-            </Button>
+            <IconButton label={t("newFolder")} icon={<Plus className="size-3.5" />} onClick={onNewRootFolder} />
           </div>
           <FolderTree
             tree={tree}

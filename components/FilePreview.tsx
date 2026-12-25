@@ -1,7 +1,7 @@
 "use client";
 
+import { Button } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { OfficePreview } from "@/components/OfficePreview";
 import { useI18n } from "@/lib/i18n/provider";
 import { canEditFile, previewKind, type PreviewNode } from "@/lib/preview";
@@ -96,7 +96,7 @@ export function FilePreview({
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               if (node.sealed) void downloadVaultFile(node.id, node.name, null);
               else downloadFile(source);
@@ -107,7 +107,7 @@ export function FilePreview({
           {allowEdit && canEditFile(node) && node.access !== "read" && !(node.sealed && kind === "none" && /\.(docx|xlsx|pptx)$/i.test(node.name)) ? (
             <Button onClick={onEdit}>{t("edit")}</Button>
           ) : null}
-          <Button variant="outline" onClick={onClose}>{t("close")}</Button>
+          <Button variant="secondary" onClick={onClose}>{t("close")}</Button>
         </div>
       </div>
       {kind === "text" ? (
@@ -140,7 +140,7 @@ export function FilePreview({
         <div className="flex flex-1 flex-col items-start gap-3 p-6">
           <p>{node.sealed && /\.(docx|xlsx|pptx)$/i.test(node.name) ? t("vaultOfficeBlocked") : t("previewUnavailable")}</p>
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               if (node.sealed) void downloadVaultFile(node.id, node.name, null);
               else downloadFile(source);

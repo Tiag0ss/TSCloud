@@ -1,36 +1,25 @@
-"use client";
-
-import type { ComponentType, ReactNode } from "react";
+import type { DropdownItem } from "@tiag0ss/tsui";
 import { FILE_TYPES } from "@/components/drive/fileTypes";
-import { useI18n } from "@/lib/i18n/provider";
+import type { MessageKey } from "@/lib/i18n/messages";
 
-type ActionItem = ComponentType<{
-  onClick?: () => void;
-  children?: ReactNode;
-}>;
-
-export function DriveCreateActions({
-  Item,
+export function driveCreateActionItems({
+  t,
   files = true,
   onNewFolder,
   onNewFile,
 }: {
-  Item: ActionItem;
+  t: (key: MessageKey) => string;
   files?: boolean;
   onNewFolder: () => void;
   onNewFile: (ext: string) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <>
-      <Item onClick={onNewFolder}>{t("newFolder")}</Item>
-      {files
-        ? FILE_TYPES.map((item) => (
-            <Item key={item.ext} onClick={() => onNewFile(item.ext)}>
-              {t(item.label)}
-            </Item>
-          ))
-        : null}
-    </>
-  );
+}): DropdownItem[] {
+  const items: DropdownItem[] = [
+    { id: "new-folder", label: t("newFolder"), onClick: onNewFolder },
+  ];
+  if (files) {
+    for (const item of FILE_TYPES) {
+      items.push({ id: `new-${item.ext}`, label: t(item.label), onClick: () => onNewFile(item.ext) });
+    }
+  }
+  return items;
 }

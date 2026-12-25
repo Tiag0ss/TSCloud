@@ -381,6 +381,16 @@ const en = {
   totpSetupRequired: "Turn on two-factor authentication",
   totpSetupRequiredLead: "This account must use an authenticator app before you can open files.",
   totpRequiredPolicy: "Two-factor authentication is required for this account.",
+  showPassword: "Show password",
+  hidePassword: "Hide password",
+  useRecoveryCode: "Use a recovery code",
+  useAuthenticatorCode: "Use an authenticator code",
+  recoveryCode: "Recovery code",
+  continue: "Continue",
+  enterPassword: "Enter password",
+  continueAs: "Continue as {account}.",
+  useDifferentAccount: "Use a different username or email",
+  loginLead: "Use your TSCloud account.",
 };
 
 
@@ -767,6 +777,16 @@ const pt: Catalog = {
   totpSetupRequired: "Activar a autenticação de dois factores",
   totpSetupRequiredLead: "Esta conta tem de usar uma aplicação de autenticação antes de poder abrir ficheiros.",
   totpRequiredPolicy: "A autenticação de dois factores é obrigatória nesta conta.",
+  showPassword: "Mostrar palavra-passe",
+  hidePassword: "Ocultar palavra-passe",
+  useRecoveryCode: "Usar um código de recuperação",
+  useAuthenticatorCode: "Usar um código da aplicação de autenticação",
+  recoveryCode: "Código de recuperação",
+  continue: "Continuar",
+  enterPassword: "Introduza a palavra-passe",
+  continueAs: "Continuar como {account}.",
+  useDifferentAccount: "Usar outro utilizador ou email",
+  loginLead: "Use a sua conta TSCloud.",
 };
 
 const es: Catalog = {
@@ -1150,6 +1170,16 @@ const es: Catalog = {
   totpSetupRequired: "Activar la autenticación de dos factores",
   totpSetupRequiredLead: "Esta cuenta debe usar una aplicación de autenticación antes de poder abrir archivos.",
   totpRequiredPolicy: "La autenticación de dos factores es obligatoria en esta cuenta.",
+  showPassword: "Mostrar contraseña",
+  hidePassword: "Ocultar contraseña",
+  useRecoveryCode: "Usar un código de recuperación",
+  useAuthenticatorCode: "Usar un código de la aplicación de autenticación",
+  recoveryCode: "Código de recuperación",
+  continue: "Continuar",
+  enterPassword: "Introduzca la contraseña",
+  continueAs: "Continuar como {account}.",
+  useDifferentAccount: "Usar otro usuario o correo",
+  loginLead: "Use su cuenta TSCloud.",
 };
 
 const fr: Catalog = {
@@ -1533,6 +1563,16 @@ const fr: Catalog = {
   totpSetupRequired: "Activer l’authentification à deux facteurs",
   totpSetupRequiredLead: "Ce compte doit utiliser une application d’authentification avant de pouvoir ouvrir des fichiers.",
   totpRequiredPolicy: "L’authentification à deux facteurs est obligatoire pour ce compte.",
+  showPassword: "Afficher le mot de passe",
+  hidePassword: "Masquer le mot de passe",
+  useRecoveryCode: "Utiliser un code de récupération",
+  useAuthenticatorCode: "Utiliser un code d’authentification",
+  recoveryCode: "Code de récupération",
+  continue: "Continuer",
+  enterPassword: "Saisissez le mot de passe",
+  continueAs: "Continuer en tant que {account}.",
+  useDifferentAccount: "Utiliser un autre identifiant ou e-mail",
+  loginLead: "Utilisez votre compte TSCloud.",
 };
 
 export const catalogs: Record<Locale, Catalog> = { en, pt, es, fr };
