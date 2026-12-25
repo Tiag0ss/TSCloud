@@ -24,3 +24,7 @@ export function previewKind(node: PreviewNode): PreviewKind {
 export function canEditFile(node: PreviewNode) {
   return /\.(txt|md|csv|json|docx|xlsx|pptx)$/i.test(node.name);
 }
+
+export function isMarkdownFile(node: { name: string; mime?: string }) {
+  return /\.md$/i.test(node.name) || node.mime === "text/markdown";
+}

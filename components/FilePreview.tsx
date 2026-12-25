@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "@tiag0ss/tsui";
+import { MarkdownPreview } from "@tiag0ss/tsui/markdown";
 import { useEffect, useState } from "react";
 import { OfficePreview } from "@/components/OfficePreview";
 import { useI18n } from "@/lib/i18n/provider";
-import { canEditFile, previewKind, type PreviewNode } from "@/lib/preview";
+import { canEditFile, isMarkdownFile, previewKind, type PreviewNode } from "@/lib/preview";
 import { downloadVaultFile } from "@/components/drive/download";
 
 export type { PreviewNode };
@@ -115,6 +116,10 @@ export function FilePreview({
           <p className="p-4 text-sm text-destructive">{t("error")}</p>
         ) : text === null ? (
           <p className="p-4 text-sm text-muted-foreground">{t("loading")}</p>
+        ) : isMarkdownFile(node) ? (
+          <div className="tscloud-md-preview min-h-0 flex-1 overflow-auto bg-card p-4">
+            <MarkdownPreview markdown={text} />
+          </div>
         ) : (
           <pre className="min-h-0 flex-1 overflow-auto bg-card p-4 font-mono text-sm whitespace-pre-wrap">{text}</pre>
         )

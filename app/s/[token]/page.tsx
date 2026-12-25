@@ -1,11 +1,13 @@
 "use client";
 
 import { Button, PasswordInput, TextArea } from "@tiag0ss/tsui";
+import { MarkdownEditor, MarkdownPreview } from "@tiag0ss/tsui/markdown";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { postEncryptedAuth } from "@/lib/authCrypto";
 import { useI18n } from "@/lib/i18n/provider";
+import { isMarkdownFile } from "@/lib/preview";
 
 export default function SharePage() {
   const { token } = useParams<{ token: string }>();
@@ -104,7 +106,21 @@ export default function SharePage() {
           ) : null}
           {payload.text !== null && payload.text !== undefined ? (
             <>
-              <TextArea className="min-h-64 font-mono text-sm" value={text} readOnly={payload.permission !== "edit"} onChange={(e) => setText(e.target.value)} />
+              {isMarkdownFile(payload.node) ? (
+                payload.permission === "edit" ? (
+                  <MarkdownEditor
+                    value={text}
+                    onChange={setText}
+                    defaultMode="split"
+                    placeholder={t("markdownPlaceholder")}
+                    labels={{ edit: t("edit"), split: t("markdownSplit"), preview: t("preview") }}
+                  />
+                ) : (
+                  <MarkdownPreview markdown={text} />
+                )
+              ) : (
+                <TextArea className="min-h-64 font-mono text-sm" value={text} readOnly={payload.permission !== "edit"} onChange={(e) => setText(e.target.value)} />
+              )}
               {payload.permission === "edit" ? (
                 <Button onClick={async () => {
                   await fetch(`/api/public/${token}`, { method: "PUT", body: text });

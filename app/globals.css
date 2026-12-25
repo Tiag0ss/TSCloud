@@ -223,3 +223,30 @@ td .tsui-dropdown-menu,
 .tscloud-auth-page .tsui-otp {
   justify-content: center;
 }
+
+.tscloud-md-preview {
+  min-height: 0;
+}
+.tscloud-md-editor {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.tscloud-md-editor .tsui-md-editor {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+}
+.tscloud-md-editor .tsui-md-split {
+  flex: 1;
+  min-height: 0;
+}
+.tscloud-md-editor .tsui-md-source {
+  min-height: 0;
+  height: 100%;
+  resize: none;
+}
