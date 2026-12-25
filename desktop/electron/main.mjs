@@ -113,7 +113,7 @@ const runtime = createRuntime(() => {}, (event) => {
   notifyAccountsChanged();
 });
 
-function publicAccount(account, running) {
+function publicAccount(account, running, starting) {
   const sync = lastSync.accounts.find((item) => item.accountId === account.id);
   return {
     id: account.id,
@@ -123,6 +123,7 @@ function publicAccount(account, running) {
     folder: account.folder,
     mode: account.mode,
     running: running.has(account.id),
+    starting: starting.has(account.id),
     pending: sync?.pending || 0,
   };
 }
@@ -200,6 +201,7 @@ function startFailure(error) {
   if (error instanceof TypeError) return { error: "sync" };
   const code = error instanceof Error ? error.message : "";
   if (code === "missing_helper" || code === "mount_failed" || code === "sync") return { error: code };
+  if (error && (error.code === "ENOTCONN" || error.code === "EIO")) return { error: "mount_failed" };
   return { error: "start_failed" };
 }
 
@@ -355,7 +357,8 @@ function openProgress() {
 async function openActiveDrive() {
   const accounts = await loadAccounts();
   const running = new Set(runtime.status().map((item) => item.id));
-  const account = accounts.find((item) => running.has(item.id)) || accounts[0];
+  const starting = new Set(runtime.starting());
+  const account = accounts.find((item) => running.has(item.id)) || accounts.find((item) => starting.has(item.id)) || accounts[0];
   if (account?.folder) await shell.openPath(account.folder);
   else showWindow();
 }
@@ -377,17 +380,20 @@ function openOptions() {
 async function trayMenu() {
   const accounts = await loadAccounts();
   const running = new Set(runtime.status().map((item) => item.id));
+  const starting = new Set(runtime.starting());
   const items = [];
   if (!accounts.length) {
     items.push({ label: translate(locale, "empty"), enabled: false });
   }
   for (const account of accounts) {
     const active = running.has(account.id);
+    const pending = starting.has(account.id);
     items.push({
       label: account.name || account.username,
       submenu: [
         {
-          label: translate(locale, active ? "stop" : "start"),
+          label: translate(locale, pending ? "starting" : active ? "stop" : "start"),
+          enabled: !pending,
           click: () => {
             void toggleAccount(account.id);
           },
@@ -453,7 +459,7 @@ function localePayload() {
       [
         "title", "add", "lead", "empty", "newAccount", "edit", "editAccount", "passwordKeep", "password_needed", "name", "server", "username", "password", "folder",
         "choose", "folderHint", "mode", "drive", "syncFolder", "cancel", "save", "folderMode", "driveMode",
-        "active", "stopped", "start", "stop", "openFolder", "remove", "language", "menuAccount", "menuHistory", "menuOptions", "minimize", "maximize", "restore", "closeWindow",
+        "active", "stopped", "starting", "start", "stop", "openFolder", "remove", "language", "menuAccount", "menuHistory", "menuOptions", "minimize", "maximize", "restore", "closeWindow",
         "history", "historyEmpty", "notifications", "syncDownload", "syncUpload", "syncDelete", "syncConflict", "quit", "loadFailed", "need_fields",
         "name_taken", "folder_taken", "login_failed", "not_found", "start_failed", "missing_helper", "mount_failed",
         "protectedFolders", "protectedLead", "protectedEmpty", "protectedLocked", "protectedAsk", "protectedAlways",
@@ -515,7 +521,8 @@ async function createWindow() {
 ipcMain.handle("accounts:list", async () => {
   const accounts = await loadAccounts();
   const running = new Set(runtime.status().map((item) => item.id));
-  return { accounts: accounts.map((account) => publicAccount(account, running)) };
+  const starting = new Set(runtime.starting());
+  return { accounts: accounts.map((account) => publicAccount(account, running, starting)) };
 });
 
 ipcMain.handle("accounts:add", async (_event, payload) => {
@@ -860,22 +867,30 @@ if (!gotLock) {
   });
 }
 
-app.whenReady().then(async () => {
-  if (!gotLock) return;
-  Menu.setApplicationMenu(null);
-  locale = await loadLocale(app.getLocale());
-  notifications = await loadNotifications();
+async function startSavedAccounts() {
   const accounts = await loadAccounts();
+  notifyAccountsChanged();
+  await refreshTray();
   for (const account of accounts) {
     try {
       await runtime.start(account);
     } catch {
       /* a janela mostra o estado parado */
     }
+    await refreshTray();
+    notifyAccountsChanged();
   }
+}
+
+app.whenReady().then(async () => {
+  if (!gotLock) return;
+  Menu.setApplicationMenu(null);
+  locale = await loadLocale(app.getLocale());
+  notifications = await loadNotifications();
   createTray();
   await createWindow();
   showWindow();
+  await startSavedAccounts();
 });
 
 app.on("activate", () => showWindow());

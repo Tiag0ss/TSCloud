@@ -14,6 +14,7 @@ export type Account = {
   folder: string;
   mode: "drive" | "folder";
   running: boolean;
+  starting?: boolean;
   pending?: number;
 };
 

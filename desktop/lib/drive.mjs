@@ -138,7 +138,7 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
       pending,
       busy: active.length > 0 || pending > 0,
       error: active.some((item) => item.status === "error") || recent.some((item) => item.status === "error"),
-      items: [...active, ...recent].slice(0, 40),
+      items: [...active, ...recent.filter((item) => item.status !== "done")].slice(0, 40),
     };
   }
 

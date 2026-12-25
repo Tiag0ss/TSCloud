@@ -59,7 +59,7 @@ function render(status) {
   else if (pending || status?.busy) summary.textContent = fill("traySyncing", { count: pending || status.items.length }).replace(/^TSCloud — /, "");
   else summary.textContent = t("updated");
   progressList.innerHTML = "";
-  const items = status?.items || [];
+  const items = (status?.items || []).filter((item) => item.status !== "done");
   if (!items.length) {
     const empty = document.createElement("li");
     empty.textContent = t("updated");

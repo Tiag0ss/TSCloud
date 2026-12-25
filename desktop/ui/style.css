@@ -1,4 +1,5 @@
 html, body, #root { min-height: 100%; }
+html, body.panel-window { height: 100%; overflow: hidden; }
 body {
   margin: 0;
   background: var(--tsui-bg, #0f1720);
@@ -41,8 +42,46 @@ body {
   border-radius: 14px;
   background: var(--tsui-surface, #182330);
 }
-.panel-window { padding: 0 18px 18px; }
-.panel-window .menubar { margin: 0 -18px 16px; }
+.panel-window {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 18px 18px;
+  overflow: hidden;
+  background: var(--tsui-bg, #0f1720);
+  color: var(--tsui-fg, #e8eef5);
+}
+.panel-window .menubar { margin: 0 -18px 16px; flex-shrink: 0; }
 .panel-window .panel-title { margin-right: auto; font-size: 0.95rem; font-weight: 600; }
-.panel-window #history, .panel-window #progress { max-height: none; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.panel-window .window-controls .close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  padding: 0;
+  border: 1px solid var(--tsui-border, #314255);
+  border-radius: var(--tsui-radius-sm, 8px);
+  background: transparent;
+  color: var(--tsui-text, #e8eef5);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.panel-window .window-controls .close:hover {
+  background: var(--tsui-surface-2, #182330);
+  border-color: var(--tsui-border-strong, #3d5166);
+}
+.panel-window #history, .panel-window #progress {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
 .panel-window .notify { margin-top: 8px; }

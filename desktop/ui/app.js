@@ -84797,17 +84797,18 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             " \xB7 ",
             account.folder
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: account.running ? t("active") : t("stopped") }),
+          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: account.running ? t("active") : account.starting ? t("starting") : t("stopped") }),
           account.running && account.pending ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: t("sendingCount").replace("{count}", String(account.pending)) }) : null,
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(Stack, { direction: "row", gap: 2, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: async () => {
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", disabled: Boolean(account.starting), onClick: async () => {
+              if (account.starting) return;
               setStatus("");
               const result = account.running ? await window.tscloud.stop(account.id) : await window.tscloud.start(account.id);
               if (result && typeof result === "object" && "error" in result && typeof result.error === "string" && result.error) {
                 setStatus(t(result.error));
               }
               await refresh();
-            }, children: account.running ? t("stop") : t("start") }),
+            }, children: account.running ? t("stop") : account.starting ? t("starting") : t("start") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => window.tscloud.openFolder(account.folder), children: t("openFolder") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => {
               setHistoryOpen(true);

@@ -109,17 +109,18 @@ export function App() {
           <article className="account-card" key={account.id}>
             <strong>{account.name || account.username}</strong>
             <div className="meta">{account.username} · {account.server} · {account.mode === "folder" ? t("folderMode") : t("driveMode")} · {account.folder}</div>
-            <div className="meta">{account.running ? t("active") : t("stopped")}</div>
+            <div className="meta">{account.running ? t("active") : account.starting ? t("starting") : t("stopped")}</div>
             {account.running && account.pending ? <div className="meta">{t("sendingCount").replace("{count}", String(account.pending))}</div> : null}
             <Stack direction="row" gap={2}>
-              <Button type="button" size="sm" variant="secondary" onClick={async () => {
+              <Button type="button" size="sm" variant="secondary" disabled={Boolean(account.starting)} onClick={async () => {
+                if (account.starting) return;
                 setStatus("");
                 const result = account.running ? await window.tscloud.stop(account.id) : await window.tscloud.start(account.id);
                 if (result && typeof result === "object" && "error" in result && typeof result.error === "string" && result.error) {
                   setStatus(t(result.error));
                 }
                 await refresh();
-              }}>{account.running ? t("stop") : t("start")}</Button>
+              }}>{account.running ? t("stop") : account.starting ? t("starting") : t("start")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => window.tscloud.openFolder(account.folder)}>{t("openFolder")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => { setHistoryOpen(true); void loadHistory(account.id); }}>{t("menuHistory")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => setDialogAccount(account)}>{t("edit")}</Button>
