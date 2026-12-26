@@ -31,6 +31,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       ...(access.node.contentSealed ? {} : { "content-length": String(access.node.size) }),
       "content-disposition": `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(access.node.name || "download")}`,
       "cache-control": "private, no-store",
+      "x-frame-options": download ? "DENY" : "SAMEORIGIN",
+      "content-security-policy": download ? "frame-ancestors 'none'" : "frame-ancestors 'self'",
       ...(access.node.contentSealed ? { "x-tscloud-sealed": "1", "x-tscloud-vault": vaultId ?? "" } : {}),
     },
   });

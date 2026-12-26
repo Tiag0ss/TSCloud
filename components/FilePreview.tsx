@@ -130,7 +130,15 @@ export function FilePreview({
           <Image src={source} alt={node.name} fill unoptimized className="object-contain p-4" />
         </div>
       ) : null}
-      {kind === "pdf" && (!node.sealed || objectUrl) ? <iframe title={node.name} src={source} className="min-h-0 flex-1 bg-card" /> : null}
+      {kind === "pdf" ? (
+        error ? (
+          <p className="p-4 text-sm text-destructive">{t("error")}</p>
+        ) : !node.sealed || objectUrl ? (
+          <iframe title={node.name} src={source} className="min-h-0 flex-1 bg-card" />
+        ) : (
+          <p className="p-4 text-sm text-muted-foreground">{t("loading")}</p>
+        )
+      ) : null}
       {kind === "audio" && (!node.sealed || objectUrl) ? (
         <div className="flex flex-1 items-center justify-center p-6">
           <audio controls src={source} className="w-full max-w-xl" />

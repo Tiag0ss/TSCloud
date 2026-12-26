@@ -31,7 +31,13 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    const previewHeaders = securityHeaders.map((header) =>
+      header.key === "X-Frame-Options" ? { key: "X-Frame-Options", value: "SAMEORIGIN" } : header,
+    );
+    return [
+      { source: "/api/files/:path*", headers: previewHeaders },
+      { source: "/((?!api/files/).*)", headers: securityHeaders },
+    ];
   },
 };
 

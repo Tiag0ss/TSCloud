@@ -1,4 +1,4 @@
-html, body, #root { min-height: 100%; }
+html, body, #root { height: 100%; min-height: 100%; }
 html, body.panel-window { height: 100%; overflow: hidden; }
 body {
   margin: 0;
@@ -6,7 +6,7 @@ body {
   color: var(--tsui-fg, #e8eef5);
   font-family: var(--tsui-font, "Segoe UI", sans-serif);
 }
-.desktop-shell { padding: 0 24px 24px; }
+.desktop-shell { padding: 0 24px 24px; height: 100%; overflow-y: auto; }
 .menubar {
   display: flex;
   align-items: center;
@@ -50,6 +50,19 @@ body {
   overflow: hidden;
   background: var(--tsui-bg, #0f1720);
   color: var(--tsui-fg, #e8eef5);
+}
+.panel-window #root, .panel-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.protected-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 12px;
 }
 .panel-window .menubar { margin: 0 -18px 16px; flex-shrink: 0; }
 .panel-window .panel-title { margin-right: auto; font-size: 0.95rem; font-weight: 600; }

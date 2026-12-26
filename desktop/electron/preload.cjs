@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld("tscloud", {
     ipcRenderer.on("window:maximized", (_event, value) => callback(Boolean(value)));
   },
   history: (accountId) => ipcRenderer.invoke("history:list", accountId),
+  openHistory: (accountId) => ipcRenderer.invoke("history:open", accountId),
+  openProgress: () => ipcRenderer.invoke("progress:open"),
   syncStatus: () => ipcRenderer.invoke("sync:status"),
   onSyncStatus: (callback) => {
     ipcRenderer.on("sync:changed", (_event, status) => callback(status));

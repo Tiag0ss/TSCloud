@@ -84691,22 +84691,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
 
   // ui/src/App.tsx
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
-  function actionLabel(action, t) {
-    if (action === "download") return t("syncDownload");
-    if (action === "upload") return t("syncUpload");
-    if (action === "delete") return t("syncDelete");
-    if (action === "conflict") return t("syncConflict");
-    return action;
-  }
   function App() {
     const [info, setInfo] = (0, import_react6.useState)(null);
     const [accounts, setAccounts] = (0, import_react6.useState)([]);
     const [status, setStatus] = (0, import_react6.useState)("");
     const [menuOpen, setMenuOpen] = (0, import_react6.useState)(false);
     const [dialogAccount, setDialogAccount] = (0, import_react6.useState)(void 0);
-    const [historyOpen, setHistoryOpen] = (0, import_react6.useState)(false);
-    const [historyAccount, setHistoryAccount] = (0, import_react6.useState)("");
-    const [historyItems, setHistoryItems] = (0, import_react6.useState)([]);
     const [optionsOpen, setOptionsOpen] = (0, import_react6.useState)(false);
     const [notifications, setNotifications] = (0, import_react6.useState)(true);
     const [maximized, setMaximized] = (0, import_react6.useState)(false);
@@ -84714,10 +84704,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
     async function refresh() {
       const data = await window.tscloud.list();
       setAccounts(data.accounts);
-    }
-    async function loadHistory(accountId) {
-      setHistoryAccount(accountId);
-      setHistoryItems(accountId ? await window.tscloud.history(accountId) : []);
     }
     (0, import_react6.useEffect)(() => {
       void window.tscloud.locale().then((next) => {
@@ -84731,19 +84717,12 @@ Please report this to https://github.com/markedjs/marked.`, e) {
       window.tscloud.onAccountsChanged(() => {
         void refresh();
       });
-      window.tscloud.onHistory((items) => {
-        setHistoryItems((current) => historyOpen ? items.filter((item) => item.accountId === historyAccount) : current);
-      });
-      window.tscloud.onHistoryOpen((accountId) => {
-        setHistoryOpen(true);
-        void loadHistory(accountId);
-      });
       window.tscloud.onOptionsOpen(() => setOptionsOpen(true));
       window.tscloud.onNotifications(setNotifications);
       window.tscloud.onSyncStatus(() => {
         void refresh();
       });
-    }, [historyAccount, historyOpen]);
+    }, []);
     (0, import_react6.useEffect)(() => {
       if (status === "loadFailed" && info) setStatus(info.messages.loadFailed || status);
     }, [info, status]);
@@ -84763,6 +84742,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", variant: "ghost", onClick: () => window.tscloud.quit(), children: t("quit") })
           ] }) : null
         ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", variant: "ghost", size: "sm", onClick: () => void window.tscloud.openProgress(), children: t("menuProgress") }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", variant: "ghost", size: "sm", onClick: () => setOptionsOpen(true), children: t("menuOptions") }),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "language-select", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
           SearchableSelect,
@@ -84798,7 +84778,8 @@ Please report this to https://github.com/markedjs/marked.`, e) {
             account.folder
           ] }),
           /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: account.running ? t("active") : account.starting ? t("starting") : t("stopped") }),
-          account.running && account.pending ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: t("sendingCount").replace("{count}", String(account.pending)) }) : null,
+          account.running && account.error ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: t("syncErrors") }) : null,
+          account.running && account.busy && account.pending ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: t("sendingCount").replace("{count}", String(account.pending)) }) : null,
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(Stack, { direction: "row", gap: 2, children: [
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", disabled: Boolean(account.starting), onClick: async () => {
               if (account.starting) return;
@@ -84810,10 +84791,7 @@ Please report this to https://github.com/markedjs/marked.`, e) {
               await refresh();
             }, children: account.running ? t("stop") : account.starting ? t("starting") : t("start") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => window.tscloud.openFolder(account.folder), children: t("openFolder") }),
-            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => {
-              setHistoryOpen(true);
-              void loadHistory(account.id);
-            }, children: t("menuHistory") }),
+            /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => void window.tscloud.openHistory(account.id), children: t("menuHistory") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => setDialogAccount(account), children: t("edit") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "secondary", onClick: () => window.tscloud.openProtected(account.id), children: t("protectedFolders") }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Button, { type: "button", size: "sm", variant: "danger", onClick: async () => {
@@ -84835,25 +84813,6 @@ Please report this to https://github.com/markedjs/marked.`, e) {
           }
         }
       ) : null,
-      /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Modal, { open: historyOpen, title: t("history"), onClose: () => setHistoryOpen(false), closeLabel: t("closeWindow"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(Stack, { gap: 3, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-          SearchableSelect,
-          {
-            value: historyAccount,
-            onChange: (value) => void loadHistory(String(value || "")),
-            options: accounts.map((account) => ({ value: account.id, label: account.name || account.username }))
-          }
-        ),
-        !historyItems.length ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("p", { className: "lead", children: t("historyEmpty") }) : null,
-        historyItems.map((item) => /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("strong", { children: [
-            actionLabel(item.action, t),
-            " \xB7 ",
-            item.path
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "meta", children: new Date(item.at).toLocaleString(info.locale === "pt" ? "pt-PT" : info.locale) })
-        ] }, `${item.at}-${item.path}`))
-      ] }) }),
       /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(Modal, { open: optionsOpen, title: t("menuOptions"), onClose: () => setOptionsOpen(false), closeLabel: t("closeWindow"), children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
         Checkbox,
         {

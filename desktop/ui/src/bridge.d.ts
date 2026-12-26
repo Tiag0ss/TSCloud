@@ -16,6 +16,8 @@ export type Account = {
   running: boolean;
   starting?: boolean;
   pending?: number;
+  busy?: boolean;
+  error?: boolean;
 };
 
 export type SyncItem = {
@@ -25,6 +27,7 @@ export type SyncItem = {
   status: string;
   sent: number;
   size: number;
+  error?: string;
   accountId?: string;
 };
 
@@ -55,6 +58,13 @@ export type AccountPayload = {
   mode: "drive" | "folder";
 };
 
+export type ProtectedFolder = {
+  id: string;
+  path: string;
+  access: "always" | "session" | "none";
+  unlocked: boolean;
+};
+
 export type TscloudBridge = {
   list: () => Promise<{ accounts: Account[] }>;
   add: (payload: AccountPayload) => Promise<{ ok?: boolean; error?: string; challenge?: string }>;
@@ -63,6 +73,11 @@ export type TscloudBridge = {
   start: (id: string) => Promise<{ error?: string }>;
   stop: (id: string) => Promise<unknown>;
   openProtected: (id: string) => Promise<unknown>;
+  protectedFolders: (id: string) => Promise<{ folders?: ProtectedFolder[]; error?: string }>;
+  grantProtected: (payload: { id: string; folderId: string; password: string; persist: boolean }) => Promise<{ ok?: boolean; error?: string }>;
+  dropProtected: (payload: { id: string; folderId: string }) => Promise<{ ok?: boolean; error?: string }>;
+  onProtected: (callback: () => void) => void;
+  onLocale: (callback: () => void) => void;
   defaultFolder: (name: string) => Promise<string>;
   chooseFolder: () => Promise<string | undefined>;
   openFolder: (folder: string) => Promise<unknown>;
@@ -75,6 +90,8 @@ export type TscloudBridge = {
   maximized: () => Promise<boolean>;
   onMaximized: (callback: (value: boolean) => void) => void;
   history: (accountId: string) => Promise<HistoryItem[]>;
+  openHistory: (accountId: string) => Promise<unknown>;
+  openProgress: () => Promise<unknown>;
   syncStatus: () => Promise<SyncStatus>;
   onSyncStatus: (callback: (status: SyncStatus) => void) => void;
   setNotifications: (enabled: boolean) => Promise<{ notifications: boolean }>;

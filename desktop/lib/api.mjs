@@ -77,6 +77,55 @@ export async function downloadFile(account, id) {
   };
 }
 
+const SYNC_CHUNK_BYTES = 32 * 1024 * 1024;
+const SINGLE_UPLOAD_BYTES = 95 * 1024 * 1024;
+
+function uploadFailure(res, data) {
+  if (res.status === 423) return "locked";
+  if (res.status === 413) return data.error || "too_large";
+  if (typeof data.error === "string" && data.error) return data.error;
+  if (res.status === 401) return "credentials";
+  if (res.status === 404) return "not_found";
+  return `upload_${res.status}`;
+}
+
+function asFetchError(error) {
+  if (!(error instanceof TypeError)) return error;
+  const cause = error.cause;
+  const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code || "") : "";
+  return new Error(code ? `fetch_failed:${code}` : "fetch_failed");
+}
+
+async function readUploadResult(res) {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(uploadFailure(res, data));
+  return data;
+}
+
+async function uploadChunked(account, query, buf, extra) {
+  query.set("size", String(buf.length));
+  const started = await api(account, `/api/sync/upload/session?${query.toString()}`, { method: "POST" });
+  if (started.status === 404) throw new Error("chunk_unsupported");
+  const session = await readUploadResult(started);
+  const uploadId = session.uploadId;
+  const chunkSize = Number(session.chunkSize) || SYNC_CHUNK_BYTES;
+  if (!uploadId) throw new Error("upload");
+  let sent = 0;
+  for (let index = 0, offset = 0; offset < buf.length; index += 1, offset += chunkSize) {
+    const chunk = buf.subarray(offset, Math.min(buf.length, offset + chunkSize));
+    const res = await api(account, `/api/sync/upload/session/${uploadId}?index=${index}`, {
+      method: "PUT",
+      headers: { "content-length": String(chunk.length) },
+      body: chunk,
+    });
+    await readUploadResult(res);
+    sent += chunk.length;
+    extra.onProgress?.(sent);
+  }
+  const done = await api(account, `/api/sync/upload/session/${uploadId}`, { method: "POST" });
+  return readUploadResult(done);
+}
+
 export async function uploadFile(account, rel, body, baseVersion = 0, extra = {}) {
   const query = new URLSearchParams({ path: rel, baseVersion: String(baseVersion) });
   if (extra.parentId) query.set("parentId", extra.parentId);
@@ -93,37 +142,54 @@ export async function uploadFile(account, rel, body, baseVersion = 0, extra = {}
   if (typeof extra.mtime === "number" && Number.isFinite(extra.mtime) && extra.mtime > 0) {
     query.set("mtime", String(Math.trunc(extra.mtime)));
   }
-  const stream = body && typeof body.pipe === "function";
-  const headers = {};
-  if (typeof extra.size === "number") headers["content-length"] = String(extra.size);
-  let payload = body;
-  if (stream && typeof extra.onProgress === "function") {
-    let sent = 0;
-    payload = body.pipe(
-      new Transform({
-        transform(chunk, _encoding, callback) {
-          sent += chunk.length;
-          extra.onProgress(sent);
-          callback(null, chunk);
+  const buf = Buffer.isBuffer(body) ? body : null;
+  try {
+    if (buf && buf.length > SYNC_CHUNK_BYTES) {
+      try {
+        return await uploadChunked(account, query, buf, extra);
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "chunk_unsupported") throw error;
+        if (buf.length > SINGLE_UPLOAD_BYTES) throw error;
+      }
+    }
+    const stream = body && typeof body.pipe === "function";
+    const headers = {};
+    if (typeof extra.size === "number") headers["content-length"] = String(extra.size);
+    let payload = body;
+    if (stream && typeof extra.onProgress === "function") {
+      let sent = 0;
+      payload = body.pipe(
+        new Transform({
+          transform(chunk, _encoding, callback) {
+            sent += chunk.length;
+            extra.onProgress(sent);
+            callback(null, chunk);
+          },
+        }),
+      );
+    }
+    const sending = payload && typeof payload.pipe === "function";
+    try {
+      const res = await api(
+        account,
+        `/api/sync/upload?${query.toString()}`,
+        {
+          method: "POST",
+          body: sending ? Readable.toWeb(payload) : payload,
+          headers,
+          ...(sending ? { duplex: "half" } : {}),
         },
-      }),
-    );
+      );
+      return await readUploadResult(res);
+    } finally {
+      if (stream) {
+        body.destroy?.();
+        if (payload !== body) payload.destroy?.();
+      }
+    }
+  } catch (error) {
+    throw asFetchError(error);
   }
-  const sending = payload && typeof payload.pipe === "function";
-  const res = await api(
-    account,
-    `/api/sync/upload?${query.toString()}`,
-    {
-      method: "POST",
-      body: sending ? Readable.toWeb(payload) : payload,
-      headers,
-      ...(sending ? { duplex: "half" } : {}),
-    },
-  );
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 423) throw new Error("locked");
-  if (!res.ok) throw new Error(data.error || "upload");
-  return data;
 }
 
 export async function makeFolder(account, rel, extra = {}) {

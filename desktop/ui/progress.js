@@ -37,8 +37,31 @@ function opLabel(op) {
   return op;
 }
 
+function errorDetail(code) {
+  if (!code) return t("syncError");
+  if (code === "fetch failed" || code === "fetch_failed" || String(code).startsWith("fetch_failed:")) {
+    const extra = String(code).startsWith("fetch_failed:") ? ` (${String(code).slice(13)})` : "";
+    return `${t("fetchFailed")}${extra}`;
+  }
+  const mapped = {
+    too_large: "tooLarge",
+    quota: "quota",
+    chunk_unsupported: "chunkUnsupported",
+    locked: "locked",
+    credentials: "credentials",
+    upload_401: "credentials",
+    upload_413: "tooLarge",
+    upload_404: "chunkUnsupported",
+  };
+  if (mapped[code]) return t(mapped[code]);
+  if (messages[code]) return t(code);
+  return code;
+}
+
 function statusLabel(item) {
-  if (item.status === "error") return t("retrying");
+  if (item.status === "error") {
+    return fill("syncFailed", { error: errorDetail(item.error) });
+  }
   if (item.status === "conflict") return t("syncConflict");
   if (item.status === "done") return t("syncDone");
   if (item.status === "running") {
@@ -55,8 +78,8 @@ function accountName(id) {
 
 function render(status) {
   const pending = status?.pending || 0;
-  if (status?.error) summary.textContent = t("syncError");
-  else if (pending || status?.busy) summary.textContent = fill("traySyncing", { count: pending || status.items.length }).replace(/^TSCloud — /, "");
+  if (status?.error) summary.textContent = t("syncErrors");
+  else if (pending || status?.busy) summary.textContent = fill("pendingFiles", { count: pending || status.items.length });
   else summary.textContent = t("updated");
   progressList.innerHTML = "";
   const items = (status?.items || []).filter((item) => item.status !== "done");

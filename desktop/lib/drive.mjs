@@ -1,16 +1,30 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { createReadStream, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { chmod, mkdir, open, readdir, readFile, rename, rm, stat, truncate, utimes, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { deleteNode, downloadFile, makeFolder, renameNode, snapshot, uploadFile } from "./api.mjs";
-import { applyJournal, journalCount, loadJournal, remapJournal, saveJournal } from "./driveJournal.mjs";
+import { applyJournal, dropGoneNodes, journalCount, loadJournal, remapJournal, retainLocalNodes, saveJournal } from "./driveJournal.mjs";
 import { decodeRequest, encodeOk, encodeResponse, statusFromError, takeFrame } from "./driveProto.mjs";
 import { cacheRoot, normalizeRel, underSkipped } from "./paths.mjs";
 import { openRemoteFile, sealLocalFile, sealLocalName } from "./vaultSession.mjs";
 
 const QUEUE_LIMIT = 3;
 const RETRY_MS = 4000;
+const MAX_ATTEMPTS = 3;
+const PERMANENT_ERRORS = new Set([
+  "too_large",
+  "quota",
+  "bad_name",
+  "exists",
+  "not_folder",
+  "vault_required",
+  "locked",
+  "chunk_unsupported",
+  "not_found",
+  "credentials",
+  "forbidden",
+]);
 
 function sha(buf) {
   return createHash("sha256").update(buf).digest("hex");
@@ -125,20 +139,88 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
   let retryTimer = null;
   let uploadReadyAt = 0;
   let uploadTimer = null;
+  let treeGen = 0;
+  let refreshChain = Promise.resolve();
+  const gone = new Set();
+  const cooling = new Map();
+  const held = new Set();
+  const attempts = new Map();
 
   function emitStatus() {
     onStatus(syncStatus());
   }
 
+  function coolingNow(key) {
+    return (cooling.get(key) || 0) > Date.now();
+  }
+
+  function heldNow(key) {
+    return Boolean(key) && held.has(key);
+  }
+
+  function blocked(key) {
+    return coolingNow(key) || heldNow(key);
+  }
+
+  function markCooling(key) {
+    if (key) cooling.set(key, Date.now() + RETRY_MS);
+  }
+
+  function clearHold(key) {
+    if (!key) return;
+    held.delete(key);
+    attempts.delete(key);
+    cooling.delete(key);
+  }
+
+  function opError(error, fallback) {
+    if (error instanceof TypeError) {
+      const cause = error.cause;
+      const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code || "") : "";
+      return code ? `fetch_failed:${code}` : "fetch_failed";
+    }
+    if (error instanceof Error && error.message) return error.message;
+    return fallback;
+  }
+
+  function holdFailure(key, code) {
+    if (!key) return false;
+    if (PERMANENT_ERRORS.has(code)) {
+      held.add(key);
+      return true;
+    }
+    const next = (attempts.get(key) || 0) + 1;
+    attempts.set(key, next);
+    if (next >= MAX_ATTEMPTS) {
+      held.add(key);
+      return true;
+    }
+    return false;
+  }
+
   function syncStatus() {
     const active = [...jobs.values()];
     const pending = journalCount(journal);
+    const failed = recent.filter((item) => item.status === "error");
+    const waiting = [];
+    for (const folder of journal.folders) {
+      if (!jobs.has(`mkdir:${folder}`) && !heldNow(folder)) waiting.push({ id: `wait:mkdir:${folder}`, path: folder, op: "mkdir", status: "waiting", sent: 0, size: 0 });
+    }
+    for (const item of journal.deletes) {
+      if (!jobs.has(`delete:${item.path}`) && !heldNow(item.path)) waiting.push({ id: `wait:delete:${item.path}`, path: item.path, op: "delete", status: "waiting", sent: 0, size: 0 });
+    }
+    for (const item of journal.moves) {
+      if (!jobs.has(`rename:${item.from}`) && !heldNow(item.from)) waiting.push({ id: `wait:rename:${item.from}`, path: item.to, op: "rename", status: "waiting", sent: 0, size: 0 });
+    }
+    for (const [rel, meta] of Object.entries(journal.uploads)) {
+      if (!jobs.has(`upload:${rel}`) && !heldNow(rel)) waiting.push({ id: `wait:upload:${rel}`, path: rel, op: "upload", status: "waiting", sent: 0, size: Number(meta.size) || 0 });
+    }
     return {
       accountId: account.id,
       pending,
-      busy: active.length > 0 || pending > 0,
-      error: active.some((item) => item.status === "error") || recent.some((item) => item.status === "error"),
-      items: [...active, ...recent.filter((item) => item.status !== "done")].slice(0, 40),
+      busy: active.length > 0 || waiting.length > 0,
+      error: active.some((item) => item.status === "error") || failed.length > 0,
+      items: [...failed, ...active, ...waiting].slice(0, 80),
     };
   }
 
@@ -151,8 +233,13 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
     const current = jobs.get(id);
     jobs.delete(id);
     if (current) {
-      recent.unshift({ ...current, ...extra, status, sent: extra.sent ?? current.size ?? current.sent });
-      if (recent.length > 20) recent.pop();
+      for (let index = recent.length - 1; index >= 0; index -= 1) {
+        if (recent[index].id === id || (recent[index].path === current.path && recent[index].op === current.op)) recent.splice(index, 1);
+      }
+      if (status !== "done") {
+        recent.unshift({ ...current, ...extra, status, sent: extra.sent ?? current.size ?? current.sent });
+        if (recent.length > 20) recent.pop();
+      }
     }
     emitStatus();
   }
@@ -163,14 +250,39 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
     emitStatus();
   }
 
-  async function refresh() {
+  function markLocal() {
+    treeGen += 1;
+  }
+
+  function markGone(rel) {
+    gone.add(rel);
+    markLocal();
+  }
+
+  function markPresent(rel) {
+    for (const item of [...gone]) {
+      if (under(rel, item) || under(item, rel)) gone.delete(item);
+    }
+  }
+
+  async function refreshNow() {
+    const gen = treeGen;
     const snap = await snapshot(account, 0);
     const previous = state.nodes;
     const nodes = new Map();
     for (const node of snap.nodes || []) {
       nodes.set(node.path, { ...node, mtime: Date.parse(node.updatedAt) || Date.now() });
     }
-    state.nodes = applyJournal(nodes, journal, previous);
+    const next = applyJournal(nodes, journal, previous);
+    const stale = gen !== treeGen;
+    retainLocalNodes(next, previous, journal, stale);
+    dropGoneNodes(next, gone);
+    if (!stale) {
+      for (const rel of [...gone]) {
+        if (![...next.keys()].some((key) => under(key, rel))) gone.delete(rel);
+      }
+    }
+    state.nodes = next;
     for (const [rel, node] of state.nodes) {
       const local = previous.get(rel);
       if (local?.mtime && (state.dirty.has(rel) || journal.uploads[rel])) node.mtime = local.mtime;
@@ -178,6 +290,13 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
     state.skipped = (snap.skipped || []).map((item) => item.path).filter(Boolean);
     state.protected = Array.isArray(snap.protected) ? snap.protected : [];
     state.rootId = snap.rootId;
+    if (!stopped && journalCount(journal) > 0) kick();
+  }
+
+  function refresh() {
+    const run = refreshChain.then(refreshNow, refreshNow);
+    refreshChain = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   function hidden(rel) {
@@ -327,6 +446,8 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
 
   function rememberNode(rel, node, size, mtime) {
     const stamp = mtime ?? nodeMtime(node);
+    markPresent(rel);
+    markLocal();
     state.nodes.set(rel, {
       id: node?.id || "",
       path: rel,
@@ -349,6 +470,7 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
       mtime,
     };
     state.dirty.set(rel, { size });
+    clearHold(rel);
     await persistJournal();
     kickUploads();
   }
@@ -377,17 +499,17 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
   function nextOp() {
     const folders = [...journal.folders].sort((a, b) => a.split("/").length - b.split("/").length);
     for (const folder of folders) {
-      if (!pathBusy(folder)) return { kind: "mkdir", path: folder };
+      if (!pathBusy(folder) && !blocked(folder)) return { kind: "mkdir", path: folder };
     }
     for (const item of journal.deletes) {
-      if (!pathBusy(item.path)) return { kind: "delete", ...item };
+      if (!pathBusy(item.path) && !blocked(item.path)) return { kind: "delete", ...item };
     }
     for (const item of journal.moves) {
-      if (!pathBusy(item.from) && !pathBusy(item.to)) return { kind: "rename", ...item };
+      if (!pathBusy(item.from) && !pathBusy(item.to) && !blocked(item.from)) return { kind: "rename", ...item };
     }
     if (Date.now() >= uploadReadyAt) {
       for (const [rel, meta] of Object.entries(journal.uploads)) {
-        if (!pathBusy(rel)) return { kind: "upload", path: rel, ...meta };
+        if (!pathBusy(rel) && !blocked(rel)) return { kind: "upload", path: rel, ...meta };
       }
     }
     return null;
@@ -454,9 +576,7 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
     const node = state.nodes.get(rel);
     const vault = sealLocalName(account.id, state.protected, rel, null, baseOf(rel));
     const parent = parentOf(rel);
-    const parentId = parent ? state.nodes.get(parent)?.id : state.rootId;
-    if (!parentId) throw new Error("upload");
-    const nameExtra = sealLocalName(account.id, state.protected, rel, parentId, baseOf(rel));
+    let parentId = parent ? state.nodes.get(parent)?.id : state.rootId;
     const mtime = Number(op.mtime) || nodeMtime(node);
     const jobId = `upload:${rel}`;
     rememberJob({
@@ -467,6 +587,12 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
       sent: 0,
       size: info.size,
     });
+    if (!parentId) {
+      await refresh();
+      parentId = parent ? state.nodes.get(parent)?.id : state.rootId;
+    }
+    if (!parentId) throw new Error("upload");
+    const nameExtra = sealLocalName(account.id, state.protected, rel, parentId, baseOf(rel));
     let data;
     if (vault.sealedName) {
       const buf = await readFile(file);
@@ -478,18 +604,17 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
       });
       state.cache.set(rel, { version: data.node?.version ?? node?.version ?? 0, buf });
     } else {
-      data = await uploadFile(account, rel, createReadStream(file), node?.id ? node.version ?? 0 : 0, {
+      const buf = await readFile(file);
+      data = await uploadFile(account, rel, buf, node?.id ? node.version ?? 0 : 0, {
         ...nameExtra,
         size: info.size,
         mtime,
-        onProgress: (sent) => {
-          const job = jobs.get(jobId);
-          if (job) {
-            job.sent = sent;
-            emitStatus();
-          }
-        },
       });
+      const job = jobs.get(jobId);
+      if (job) {
+        job.sent = info.size;
+        emitStatus();
+      }
       state.cache.set(rel, { version: data.node?.version ?? node?.version ?? 0, buf: null });
     }
     if (data.conflict) onSync({ action: "conflict", path: data.node?.name || rel });
@@ -531,8 +656,12 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
       else await runUpload(op);
       if (op.kind !== "upload") finishJob(id, "done");
     } catch (error) {
-      if (op.kind !== "upload") finishJob(id, "error", { error: error instanceof Error ? error.message : "sync" });
-      else finishJob(`upload:${op.path}`, "error", { error: error instanceof Error ? error.message : "upload" });
+      const key = op.path || op.from;
+      const code = opError(error, op.kind === "upload" ? "upload" : "sync");
+      markCooling(key);
+      holdFailure(key, code);
+      if (op.kind !== "upload") finishJob(id, "error", { error: code });
+      else finishJob(`upload:${op.path}`, "error", { error: code });
       throw error;
     }
   }
@@ -566,12 +695,11 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
           started.push(
             runOp(op)
               .catch(() => {
-                if (!retryTimer) {
-                  retryTimer = setTimeout(() => {
-                    retryTimer = null;
-                    kick();
-                  }, RETRY_MS);
-                }
+                if (heldNow(key) || retryTimer) return;
+                retryTimer = setTimeout(() => {
+                  retryTimer = null;
+                  kick();
+                }, RETRY_MS);
               })
               .finally(() => {
                 busy.delete(key);
@@ -667,6 +795,7 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
   }
 
   async function dropLocal(rel) {
+    markGone(rel);
     await closeTree(rel);
     for (const key of [...state.nodes.keys()]) {
       if (!under(key, rel)) continue;
@@ -773,8 +902,15 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
     if (request.op === "mkdir") {
       if (!rel || state.nodes.has(rel)) return { ok: false, error: "EEXIST" };
       const parent = parentOf(rel);
-      if (parent && state.nodes.get(parent)?.kind !== "folder") return { ok: false, error: "ENOENT" };
+      if (parent && state.nodes.get(parent)?.kind !== "folder") {
+        await refresh();
+        if (state.nodes.get(parent)?.kind !== "folder") return { ok: false, error: "ENOENT" };
+      }
       await mkdir(cachePath(rel), { recursive: true, mode: 0o700 });
+      if (parent && state.nodes.get(parent)?.kind !== "folder") {
+        await refresh();
+        if (state.nodes.get(parent)?.kind !== "folder") return { ok: false, error: "ENOENT" };
+      }
       rememberNode(rel, { kind: "folder" }, 0, Date.now());
       if (!journal.folders.includes(rel)) journal.folders.push(rel);
       await persistJournal();
@@ -826,6 +962,8 @@ export function createDrive(account, onSync = () => {}, onStatus = () => {}) {
         if (!error || error.code !== "ENOENT") throw error;
       }
       const moved = [...state.nodes.entries()].filter(([key]) => under(key, from));
+      markGone(from);
+      markPresent(to);
       for (const [key] of moved) state.nodes.delete(key);
       for (const [key, value] of moved) {
         const next = rewrite(key, from, to);

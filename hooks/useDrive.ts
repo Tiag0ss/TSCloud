@@ -165,6 +165,7 @@ export function useDrive() {
   const folderIdRef = useRef<string | null>(null);
   const rootIdRef = useRef<string | null>(null);
   const skipPushRef = useRef(false);
+  const loadSeqRef = useRef(0);
 
   const expandPath = useCallback((nextTree: FolderTreeNode | null | undefined, shared: FolderTreeNode[], id: string, roots: FolderTreeNode[] = []) => {
     const path = findAnyFolderPath(nextTree ?? null, shared, id, roots);
@@ -216,10 +217,14 @@ export function useDrive() {
   }, []);
 
   const load = useCallback(async (id?: string | null, quiet = false) => {
+    const seq = quiet ? loadSeqRef.current : ++loadSeqRef.current;
+    const stale = () => seq !== loadSeqRef.current;
+    const previous = folderIdRef.current;
+    if (!quiet && id) folderIdRef.current = id;
     if (id === FAVORITES_ID) {
       const items = await loadFavorites();
+      if (stale()) return;
       if (!quiet) setStatus("");
-      const previous = folderIdRef.current;
       const push = !quiet && !skipPushRef.current && previous !== null && previous !== FAVORITES_ID;
       folderIdRef.current = FAVORITES_ID;
       setFolder(favoritesItem());
@@ -233,17 +238,19 @@ export function useDrive() {
     if (id === TRASH_ID) {
       const res = await fetch("/api/trash");
       const data = await res.json();
+      if (stale()) return;
       if (res.status === 401) {
         window.location.reload();
         return;
       }
       if (!quiet) setStatus(res.ok ? "" : t("error"));
-      const previous = folderIdRef.current;
       const push = !quiet && !skipPushRef.current && previous !== null && previous !== TRASH_ID;
       folderIdRef.current = TRASH_ID;
       setFolder(trashItem());
       setFolderId(TRASH_ID);
-      setChildren(Array.isArray(data.items) ? await revealStoredVaultNames(data.items as NodeItem[]) : []);
+      const items = Array.isArray(data.items) ? await revealStoredVaultNames(data.items as NodeItem[]) : [];
+      if (stale()) return;
+      setChildren(items);
       setStack([]);
       writeFolderParam(TRASH_ID, rootIdRef.current, push ? "push" : "replace");
       await loadTree();
@@ -251,8 +258,8 @@ export function useDrive() {
     }
     if (id === SHARED_ID) {
       const nextTree = await loadTree();
+      if (stale()) return;
       if (!quiet) setStatus("");
-      const previous = folderIdRef.current;
       const push = !quiet && !skipPushRef.current && previous !== null && previous !== SHARED_ID;
       folderIdRef.current = SHARED_ID;
       setFolder(sharedItem());
@@ -264,7 +271,6 @@ export function useDrive() {
     }
     if (id && isPanelFolder(id)) {
       if (!quiet) setStatus("");
-      const previous = folderIdRef.current;
       const push = !quiet && !skipPushRef.current && previous !== null && previous !== id;
       folderIdRef.current = id;
       setFolder(panelItem(id));
@@ -279,6 +285,7 @@ export function useDrive() {
     const params = target === HOME_ID ? "?home=1" : `?parentId=${encodeURIComponent(target)}`;
     const res = await fetch(`/api/nodes${params}`);
     const data = await res.json();
+    if (stale()) return;
     if (res.status === 401) {
       window.location.reload();
       return;
@@ -303,15 +310,17 @@ export function useDrive() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ parentId: data.folder.id }),
       });
+      if (stale()) return;
     }
-    const previous = folderIdRef.current;
-    const push = !quiet && !skipPushRef.current && previous !== null && previous !== data.folder.id;
+    const push = !quiet && !skipPushRef.current && previous !== null && previous !== data.folder.id && previous !== target;
     folderIdRef.current = data.folder.id;
     rootIdRef.current = data.rootId;
     setRootId(data.rootId);
     writeFolderParam(data.folder.id, data.rootId, push ? "push" : "replace");
     const nextTree = await loadTree();
+    if (stale()) return;
     await loadFavorites();
+    if (stale()) return;
     expandPath(nextTree.tree, nextTree.shared, data.folder.id, nextTree.extraRoots);
     const path = findAnyFolderPath(nextTree.tree, nextTree.shared, data.folder.id, nextTree.extraRoots);
     const crumbs = data.folder.home || data.folder.id === HOME_ID
@@ -323,6 +332,7 @@ export function useDrive() {
       Array.isArray(data.children) ? data.children as NodeItem[] : [],
       vaultId,
     );
+    if (stale()) return;
     children.sort((left, right) => {
       if (left.kind !== right.kind) return left.kind === "folder" ? -1 : 1;
       return left.name.localeCompare(right.name, "pt");
@@ -354,7 +364,8 @@ export function useDrive() {
 
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === "visible" && folderId) void load(folderId, true);
+      const current = folderIdRef.current;
+      if (document.visibilityState === "visible" && current) void load(current, true);
     };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);

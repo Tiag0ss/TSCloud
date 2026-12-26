@@ -13,10 +13,8 @@ cpSync(path.join(tsui, "styles.css"), path.join(ui, "tsui.css"));
 cpSync(path.join(tsui, "fonts"), path.join(ui, "fonts"), { recursive: true });
 writeFileSync(path.join(ui, "theme-early.js"), `${THEME_EARLY_APPLY_SCRIPT}\n`);
 
-await build({
+const shared = {
   absWorkingDir: root,
-  entryPoints: [path.join(ui, "src", "main.tsx")],
-  outfile: path.join(ui, "app.js"),
   bundle: true,
   format: "iife",
   jsx: "automatic",
@@ -24,4 +22,16 @@ await build({
   target: "chrome128",
   sourcemap: false,
   logLevel: "info",
+};
+
+await build({
+  ...shared,
+  entryPoints: [path.join(ui, "src", "main.tsx")],
+  outfile: path.join(ui, "app.js"),
+});
+
+await build({
+  ...shared,
+  entryPoints: [path.join(ui, "src", "protectedMain.tsx")],
+  outfile: path.join(ui, "protected.js"),
 });

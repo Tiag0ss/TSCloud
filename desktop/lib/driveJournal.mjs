@@ -45,6 +45,10 @@ function rewrite(rel, from, to) {
   return rel;
 }
 
+function journalDeleted(rel, journal) {
+  return journal.deletes.some((item) => under(rel, item.path));
+}
+
 export function applyJournal(nodes, journal, localNodes) {
   const next = new Map(nodes);
   for (const item of journal.deletes) {
@@ -85,6 +89,34 @@ export function applyJournal(nodes, journal, localNodes) {
       updatedAt: new Date(mtime).toISOString(),
       mtime,
     });
+  }
+  return next;
+}
+
+export function retainLocalNodes(next, previous, journal, stale = false) {
+  for (const [rel, node] of previous) {
+    if (journalDeleted(rel, journal)) continue;
+    const current = next.get(rel);
+    if (current) {
+      if (stale && (node.version || 0) > (current.version || 0)) next.set(rel, node);
+      continue;
+    }
+    if (stale || !node.id || journal.uploads[rel] || journal.folders.includes(rel)) {
+      next.set(rel, node);
+    }
+  }
+  return next;
+}
+
+export function dropGoneNodes(next, gone) {
+  if (!gone.size) return next;
+  for (const key of [...next.keys()]) {
+    for (const rel of gone) {
+      if (under(key, rel)) {
+        next.delete(key);
+        break;
+      }
+    }
   }
   return next;
 }

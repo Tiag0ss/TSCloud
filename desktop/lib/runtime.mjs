@@ -114,7 +114,7 @@ export function createRuntime(log = () => {}, onSync = () => {}, onStatus = () =
     const pending = accounts.reduce((sum, item) => sum + item.pending, 0);
     return {
       pending,
-      busy: accounts.some((item) => item.busy) || pending > 0,
+      busy: accounts.some((item) => item.busy),
       error: accounts.some((item) => item.error),
       accounts,
       items,

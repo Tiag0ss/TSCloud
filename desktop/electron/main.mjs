@@ -125,6 +125,8 @@ function publicAccount(account, running, starting) {
     running: running.has(account.id),
     starting: starting.has(account.id),
     pending: sync?.pending || 0,
+    busy: Boolean(sync?.busy),
+    error: Boolean(sync?.error),
   };
 }
 
@@ -133,7 +135,11 @@ function fill(key, values) {
 }
 
 function trayTooltip() {
-  if (lastSync.error) return translate(locale, "trayError");
+  if (lastSync.error) {
+    const failed = (lastSync.items || []).find((item) => item.status === "error");
+    if (failed?.path) return fill("trayErrorDetail", { path: failed.path });
+    return translate(locale, "trayError");
+  }
   if (lastSync.busy || lastSync.pending) return fill("traySyncing", { count: lastSync.pending || lastSync.items.length });
   return translate(locale, "trayIdle");
 }
@@ -284,6 +290,7 @@ function panelWindow(width, height) {
     center: true,
     frame: false,
     show: false,
+    skipTaskbar: false,
     backgroundColor: "#0f1720",
     autoHideMenuBar: true,
     icon: iconPath(),
@@ -295,18 +302,31 @@ function panelWindow(width, height) {
   });
 }
 
+function showPanel(win) {
+  if (!win || win.isDestroyed()) return;
+  win.setMenuBarVisibility(false);
+  win.show();
+  win.moveTop();
+  win.focus();
+}
+
 function revealPanel(win) {
   win.setMenuBarVisibility(false);
-  win.once("ready-to-show", () => {
-    if (!win.isDestroyed()) win.show();
-  });
+  const show = () => showPanel(win);
+  win.once("ready-to-show", show);
+  win.webContents.once("did-finish-load", show);
+}
+
+async function presentPanel(win, file, options) {
+  revealPanel(win);
+  await win.loadFile(file, options);
+  showPanel(win);
 }
 
 function openAccountHistory(id) {
   const existing = historyWindows.get(id);
   if (existing && !existing.isDestroyed()) {
-    existing.show();
-    existing.focus();
+    showPanel(existing);
     return;
   }
   const win = panelWindow(560, 520);
@@ -314,15 +334,13 @@ function openAccountHistory(id) {
   win.on("closed", () => {
     if (historyWindows.get(id) === win) historyWindows.delete(id);
   });
-  revealPanel(win);
-  void win.loadFile(path.join(here, "../ui/history.html"), { query: { account: id } });
+  void presentPanel(win, path.join(here, "../ui/history.html"), { query: { account: id } });
 }
 
 function openProtected(id) {
   const existing = protectedWindows.get(id);
   if (existing && !existing.isDestroyed()) {
-    existing.show();
-    existing.focus();
+    showPanel(existing);
     return;
   }
   const win = panelWindow(560, 620);
@@ -330,8 +348,7 @@ function openProtected(id) {
   win.on("closed", () => {
     if (protectedWindows.get(id) === win) protectedWindows.delete(id);
   });
-  revealPanel(win);
-  void win.loadFile(path.join(here, "../ui/protected.html"), { query: { account: id } });
+  void presentPanel(win, path.join(here, "../ui/protected.html"), { query: { account: id } });
 }
 
 function notifyProtectedChanged() {
@@ -342,16 +359,14 @@ function notifyProtectedChanged() {
 
 function openProgress() {
   if (progressWindow && !progressWindow.isDestroyed()) {
-    progressWindow.show();
-    progressWindow.focus();
+    showPanel(progressWindow);
     return;
   }
   progressWindow = panelWindow(560, 520);
   progressWindow.on("closed", () => {
     progressWindow = null;
   });
-  revealPanel(progressWindow);
-  void progressWindow.loadFile(path.join(here, "../ui/progress.html"));
+  void presentPanel(progressWindow, path.join(here, "../ui/progress.html"));
 }
 
 async function openActiveDrive() {
@@ -365,16 +380,14 @@ async function openActiveDrive() {
 
 function openOptions() {
   if (optionsWindow && !optionsWindow.isDestroyed()) {
-    optionsWindow.show();
-    optionsWindow.focus();
+    showPanel(optionsWindow);
     return;
   }
   optionsWindow = panelWindow(420, 220);
   optionsWindow.on("closed", () => {
     optionsWindow = null;
   });
-  revealPanel(optionsWindow);
-  void optionsWindow.loadFile(path.join(here, "../ui/options.html"));
+  void presentPanel(optionsWindow, path.join(here, "../ui/options.html"));
 }
 
 async function trayMenu() {
@@ -447,6 +460,11 @@ function createTray() {
   tray.on("click", () => {
     void openActiveDrive();
   });
+  tray.on("right-click", () => {
+    void trayMenu().then((menu) => {
+      tray?.popUpContextMenu(menu);
+    });
+  });
 }
 
 function localePayload() {
@@ -469,7 +487,8 @@ function localePayload() {
         "credentials", "locked", "disabled", "encryption", "continue", "recoveryCode",
         "useRecoveryCode", "useAuthenticatorCode", "showPassword", "hidePassword",
         "progress", "menuProgress", "updated", "syncing", "sending", "deleting", "renaming", "creatingFolder",
-        "waiting", "syncError", "retrying", "syncDone", "trayIdle", "traySyncing", "trayError", "sendingCount",
+        "waiting", "syncError", "retrying", "syncDone", "trayIdle", "traySyncing", "trayError", "trayErrorDetail", "sendingCount",
+        "syncErrors", "syncFailed", "pendingFiles", "fetchFailed", "tooLarge", "quota", "chunkUnsupported",
       ].map((key) => [key, translate(locale, key)]),
     ),
   };
@@ -772,6 +791,18 @@ ipcMain.handle("locale:set", async (_event, next) => {
 });
 
 ipcMain.handle("history:list", async (_event, accountId) => loadHistory(typeof accountId === "string" ? accountId : ""));
+
+ipcMain.handle("history:open", async (_event, accountId) => {
+  const id = String(accountId || "");
+  if (!id) return { error: "not_found" };
+  openAccountHistory(id);
+  return { ok: true };
+});
+
+ipcMain.handle("progress:open", async () => {
+  openProgress();
+  return { ok: true };
+});
 
 ipcMain.handle("sync:status", async () => runtime.syncStatus());
 

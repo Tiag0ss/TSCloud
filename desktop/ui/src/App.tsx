@@ -1,15 +1,7 @@
 import { Banner, Button, Checkbox, Modal, SearchableSelect, Stack } from "@tiag0ss/tsui";
 import { useEffect, useState } from "react";
 import { AccountDialog } from "./AccountDialog";
-import type { Account, HistoryItem, LocaleInfo } from "./bridge";
-
-function actionLabel(action: string, t: (key: string) => string) {
-  if (action === "download") return t("syncDownload");
-  if (action === "upload") return t("syncUpload");
-  if (action === "delete") return t("syncDelete");
-  if (action === "conflict") return t("syncConflict");
-  return action;
-}
+import type { Account, LocaleInfo } from "./bridge";
 
 export function App() {
   const [info, setInfo] = useState<LocaleInfo | null>(null);
@@ -17,9 +9,6 @@ export function App() {
   const [status, setStatus] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialogAccount, setDialogAccount] = useState<Account | null | undefined>(undefined);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyAccount, setHistoryAccount] = useState("");
-  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [notifications, setNotifications] = useState(true);
   const [maximized, setMaximized] = useState(false);
@@ -28,11 +17,6 @@ export function App() {
   async function refresh() {
     const data = await window.tscloud.list();
     setAccounts(data.accounts);
-  }
-
-  async function loadHistory(accountId: string) {
-    setHistoryAccount(accountId);
-    setHistoryItems(accountId ? await window.tscloud.history(accountId) : []);
   }
 
   useEffect(() => {
@@ -47,19 +31,12 @@ export function App() {
     window.tscloud.onAccountsChanged(() => {
       void refresh();
     });
-    window.tscloud.onHistory((items) => {
-      setHistoryItems((current) => (historyOpen ? items.filter((item) => item.accountId === historyAccount) : current));
-    });
-    window.tscloud.onHistoryOpen((accountId) => {
-      setHistoryOpen(true);
-      void loadHistory(accountId);
-    });
     window.tscloud.onOptionsOpen(() => setOptionsOpen(true));
     window.tscloud.onNotifications(setNotifications);
     window.tscloud.onSyncStatus(() => {
       void refresh();
     });
-  }, [historyAccount, historyOpen]);
+  }, []);
 
   useEffect(() => {
     if (status === "loadFailed" && info) setStatus(info.messages.loadFailed || status);
@@ -81,6 +58,7 @@ export function App() {
             </div>
           ) : null}
         </div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void window.tscloud.openProgress()}>{t("menuProgress")}</Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setOptionsOpen(true)}>{t("menuOptions")}</Button>
         <div className="language-select">
           <SearchableSelect
@@ -110,7 +88,8 @@ export function App() {
             <strong>{account.name || account.username}</strong>
             <div className="meta">{account.username} · {account.server} · {account.mode === "folder" ? t("folderMode") : t("driveMode")} · {account.folder}</div>
             <div className="meta">{account.running ? t("active") : account.starting ? t("starting") : t("stopped")}</div>
-            {account.running && account.pending ? <div className="meta">{t("sendingCount").replace("{count}", String(account.pending))}</div> : null}
+            {account.running && account.error ? <div className="meta">{t("syncErrors")}</div> : null}
+            {account.running && account.busy && account.pending ? <div className="meta">{t("sendingCount").replace("{count}", String(account.pending))}</div> : null}
             <Stack direction="row" gap={2}>
               <Button type="button" size="sm" variant="secondary" disabled={Boolean(account.starting)} onClick={async () => {
                 if (account.starting) return;
@@ -122,7 +101,7 @@ export function App() {
                 await refresh();
               }}>{account.running ? t("stop") : account.starting ? t("starting") : t("start")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => window.tscloud.openFolder(account.folder)}>{t("openFolder")}</Button>
-              <Button type="button" size="sm" variant="secondary" onClick={() => { setHistoryOpen(true); void loadHistory(account.id); }}>{t("menuHistory")}</Button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => void window.tscloud.openHistory(account.id)}>{t("menuHistory")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => setDialogAccount(account)}>{t("edit")}</Button>
               <Button type="button" size="sm" variant="secondary" onClick={() => window.tscloud.openProtected(account.id)}>{t("protectedFolders")}</Button>
               <Button type="button" size="sm" variant="danger" onClick={async () => { await window.tscloud.remove(account.id); await refresh(); }}>{t("remove")}</Button>
@@ -141,22 +120,6 @@ export function App() {
           }}
         />
       ) : null}
-      <Modal open={historyOpen} title={t("history")} onClose={() => setHistoryOpen(false)} closeLabel={t("closeWindow")}>
-        <Stack gap={3}>
-          <SearchableSelect
-            value={historyAccount}
-            onChange={(value) => void loadHistory(String(value || ""))}
-            options={accounts.map((account) => ({ value: account.id, label: account.name || account.username }))}
-          />
-          {!historyItems.length ? <p className="lead">{t("historyEmpty")}</p> : null}
-          {historyItems.map((item) => (
-            <div key={`${item.at}-${item.path}`}>
-              <strong>{actionLabel(item.action, t)} · {item.path}</strong>
-              <div className="meta">{new Date(item.at).toLocaleString(info.locale === "pt" ? "pt-PT" : info.locale)}</div>
-            </div>
-          ))}
-        </Stack>
-      </Modal>
       <Modal open={optionsOpen} title={t("menuOptions")} onClose={() => setOptionsOpen(false)} closeLabel={t("closeWindow")}>
         <Checkbox
           checked={notifications}
